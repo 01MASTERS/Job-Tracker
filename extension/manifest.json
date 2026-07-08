@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Job Application Tracker (Phase 1)",
+  "version": "0.2.0",
+  "description": "Detects job application submissions across ATS platforms and email, with a confidence-scored review queue.",
+  "permissions": ["webNavigation", "storage", "activeTab", "scripting", "alarms"],
+  "host_permissions": [
+    "https://*/*",
+    "http://*/*",
+    "http://localhost:8787/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*", "http://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Job Application Tracker"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
+

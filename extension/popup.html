@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Job Application Tracker</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="logo-container">
+      <div class="mark">JT</div>
+      <span class="backend-status" id="backendStatus"></span>
+    </div>
+    <div class="heading">
+      <h1>Application queue</h1>
+      <p id="subhead" style="margin: 2px 0 0; font-size: 11.5px; color: var(--ink-soft);">Connecting…</p>
+    </div>
+    <button id="manual-trigger-btn" class="add-job-btn">Add Job</button>
+  </header>
+
+  <main id="list" class="list">
+    <!-- rows injected by popup.js -->
+  </main>
+
+  <div id="empty" class="empty" hidden>
+    <p class="empty-title">Nothing waiting on you</p>
+    <p class="empty-body">Detected applications will land here for a quick confirm, edit, or ignore.</p>
+  </div>
+
+  <footer class="footer">
+    <span id="count">0 items</span>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+
+</html>

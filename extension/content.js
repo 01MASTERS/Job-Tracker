@@ -21,7 +21,22 @@ const APPLICATION_QUERY_KEYS = new Set([
   "reqid", "req_id", "positionid", "position_id",
 ]);
 
+// Explicitly block developer tools and generic sites that commonly contain 
+// job-related keywords but are never actual ATS platforms.
+const IGNORED_DOMAINS = [
+  "github.com",
+  "github.io",
+  "gitlab.com",
+  "bitbucket.org",
+  "stackoverflow.com"
+];
+
 function looksLikeApplicationPage() {
+  const hostname = location.hostname.toLowerCase();
+  if (IGNORED_DOMAINS.some(d => hostname === d || hostname.endsWith("." + d))) {
+    return false;
+  }
+
   if (APPLICATION_URL_HINTS.test(location.href)) return true;
   const params = new URLSearchParams(location.search);
   for (const key of params.keys()) {
@@ -129,30 +144,59 @@ function guessCompanyFromPage() {
   return hostname.split(".")[0];
 }
 
+let autoDetectEnabled = true;
+chrome.storage.local.get(["autoDetectEnabled"], (res) => {
+  autoDetectEnabled = res.autoDetectEnabled !== false;
+});
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.autoDetectEnabled) {
+    autoDetectEnabled = changes.autoDetectEnabled.newValue;
+  }
+});
+
+let lastExtractTime = 0;
+
 function saveJDToStorage() {
+  if (!autoDetectEnabled) return;
+
   const currentText = document.body?.innerText || "";
   const lowerText = currentText.toLowerCase();
   const isConfirmation = CONFIRMATION_PHRASES.some(p => lowerText.includes(p));
+  
   if (isConfirmation || currentText.length < 500) return;
 
-  const company = guessCompanyFromPage();
-  const role = guessRoleFromPage();
+  // Debounce the extraction to avoid spamming the backend
+  if (Date.now() - lastExtractTime < 10000) return;
+  lastExtractTime = Date.now();
 
-  const jdEntry = {
-    url: window.location.href,
-    hostname: window.location.hostname,
-    company: company,
-    role: role,
-    text: currentText,
-    timestamp: Date.now()
-  };
+  chrome.runtime.sendMessage({
+    type: "extract_page",
+    page_text: currentText
+  }, (response) => {
+    if (chrome.runtime.lastError || !response) return;
+    
+    // Only save if it's classified as a JD or both
+    if (response.page_type === "jd" || response.page_type === "both") {
+      const company = response.company || guessCompanyFromPage();
+      const role = response.role || guessRoleFromPage();
 
-  chrome.storage.local.get(["recentJDs"], (res) => {
-    let jds = res.recentJDs || [];
-    jds = jds.filter(jd => jd.url !== jdEntry.url); // deduplicate by exact URL
-    jds.unshift(jdEntry);
-    jds = jds.slice(0, 5); // keep last 5
-    chrome.storage.local.set({ recentJDs: jds });
+      const jdEntry = {
+        url: window.location.href,
+        hostname: window.location.hostname,
+        company: company,
+        role: role,
+        extracted_data: response,
+        timestamp: Date.now()
+      };
+
+      chrome.storage.local.get(["recentJDs"], (res) => {
+        let jds = res.recentJDs || [];
+        jds = jds.filter(jd => jd.url !== jdEntry.url); // deduplicate by exact URL
+        jds.unshift(jdEntry);
+        jds = jds.slice(0, 5); // keep last 5
+        chrome.storage.local.set({ recentJDs: jds });
+      });
+    }
   });
 }
 
@@ -184,15 +228,19 @@ function getBestCachedJD(currentCompany, currentRole) {
 }
 
 function sendSignal(type, domHints = []) {
+  if (!autoDetectEnabled && type !== "manual_trigger") return;
+
   let pageText = document.body?.innerText || null;
   const company = guessCompanyFromPage();
   const role = guessRoleFromPage();
+  
+  let extracted_data = null;
 
   if (type === "form_submit" || type === "dom_confirmation" || type === "manual_trigger") {
     const bestJd = getBestCachedJD(company, role);
-    // Merge only if the texts are reasonably different to avoid huge duplication
-    if (bestJd && bestJd.text && (!pageText || !pageText.includes(bestJd.text.substring(0, 100)))) {
-      pageText = "--- JOB DESCRIPTION PAGE ---\n" + bestJd.text + "\n\n--- CURRENT APPLICATION PAGE ---\n" + (pageText || "");
+    if (bestJd && bestJd.extracted_data) {
+      extracted_data = bestJd.extracted_data;
+      pageText = null; // No need to send noisy text if we have perfect pre-extracted JSON!
     }
   }
 
@@ -203,7 +251,8 @@ function sendSignal(type, domHints = []) {
     dom_hints: domHints,
     company_guess: company,
     role_guess: role,
-    page_text: pageText
+    page_text: pageText,
+    extracted_data: extracted_data
   };
   chrome.runtime.sendMessage(payload);
 }
@@ -214,11 +263,16 @@ document.addEventListener(
   (e) => {
     const form = e.target;
     if (!(form instanceof HTMLFormElement)) return;
+    if (form.action && form.action.toLowerCase().includes("github")) return;
+    
     // Heuristic: only treat it as an "application submit" if the form or its
     // submit button mentions "apply"/"submit" -- avoids flagging unrelated
     // forms (search bars, newsletter signups, etc.) on the same ATS domain.
     const submitter = e.submitter?.innerText?.toLowerCase() || "";
     const formText = form.innerText?.toLowerCase() || "";
+    
+    if (submitter.includes("github") || formText.includes("github")) return;
+    
     if (/apply|submit|next|send/.test(submitter) || /apply|submit application/.test(formText)) {
       sendSignal("form_submit", []);
     }
@@ -233,9 +287,12 @@ document.addEventListener(
   (e) => {
     let target = e.target;
     while (target && target !== document.body) {
+      if (target.tagName === "A" && target.href && target.href.toLowerCase().includes("github")) {
+        return;
+      }
       if (target.tagName === "BUTTON" || target.getAttribute("role") === "button") {
         const text = target.innerText?.toLowerCase() || "";
-        if (/apply|submit|send/.test(text) && !/search|filter/.test(text)) {
+        if (/apply|submit|send/.test(text) && !/search|filter|github/.test(text)) {
            sendSignal("form_submit", []);
         }
         break;

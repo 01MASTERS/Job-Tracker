@@ -10,6 +10,16 @@
 // CONFIG: point this at wherever the Phase 1 backend is running.
 const BACKEND_URL = "http://localhost:8787";
 
+let autoDetectEnabled = true;
+chrome.storage.local.get(["autoDetectEnabled"], (res) => {
+  autoDetectEnabled = res.autoDetectEnabled !== false;
+});
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.autoDetectEnabled) {
+    autoDetectEnabled = changes.autoDetectEnabled.newValue;
+  }
+});
+
 async function flushQueue() {
   const data = await chrome.storage.local.get("offline_signals");
   const queue = data.offline_signals || [];
@@ -18,6 +28,11 @@ async function flushQueue() {
   const remaining = [];
   let badgeSet = false;
   for (const payload of queue) {
+    // Drop stale signals from ignored domains completely
+    if (payload.url && isIgnoredUrl(payload.url)) {
+      continue;
+    }
+    
     try {
       const res = await fetch(`${BACKEND_URL}/signals/browser`, {
         method: "POST",
@@ -73,30 +88,82 @@ async function postSignal(payload) {
   }
 }
 
+const IGNORED_DOMAINS = [
+  "github.com",
+  "github.io",
+  "gitlab.com",
+  "bitbucket.org",
+  "stackoverflow.com"
+];
+
+function isIgnoredUrl(urlStr) {
+  try {
+    const url = new URL(urlStr);
+    const hostname = url.hostname.toLowerCase();
+    return IGNORED_DOMAINS.some(d => hostname === d || hostname.endsWith("." + d));
+  } catch (e) {
+    return false;
+  }
+}
+
 // Full page loads (classic multi-page ATS confirmation redirects)
 chrome.webNavigation.onCompleted.addListener((details) => {
+  if (!autoDetectEnabled) return;
   if (details.frameId !== 0) return; // top frame only
+  if (isIgnoredUrl(details.url)) return;
   postSignal({ url: details.url, event_type: "navigation", dom_hints: [] });
 });
 
 // SPA-style navigations (Workday/Greenhouse/Lever often update the URL via
 // history.pushState after a successful submit, with no full reload)
 chrome.webNavigation.onHistoryStateUpdated.addListener((details) => {
+  if (!autoDetectEnabled) return;
   if (details.frameId !== 0) return;
+  if (isIgnoredUrl(details.url)) return;
   postSignal({ url: details.url, event_type: "navigation", dom_hints: [] });
 });
 
 // Messages relayed up from content.js (form submit events, DOM confirmation
 // banner text, and any company/role guesses scraped from the page)
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "extract_page") {
+    if (!autoDetectEnabled) {
+      sendResponse({ error: "Auto-detect is disabled" });
+      return false;
+    }
+    fetch(`${BACKEND_URL}/extract_page`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page_text: message.page_text }),
+    })
+    .then(res => res.json())
+    .then(data => sendResponse(data))
+    .catch(err => sendResponse({ error: err.message }));
+    return true; // Keep channel open for async response
+  }
+
   if (message?.type !== "job_tracker_signal") return;
+  
+  // If auto-detect is off, only allow manual triggers
+  if (!autoDetectEnabled && message.event_type !== "manual_trigger") {
+    sendResponse({ received: true, ignored: true });
+    return;
+  }
+  
+  const url = sender.tab?.url || message.url || "";
+  if (isIgnoredUrl(url)) {
+    sendResponse({ received: true, ignored: true });
+    return;
+  }
+  
   postSignal({
-    url: sender.tab?.url || message.url || "",
+    url: url,
     event_type: message.event_type,
     dom_hints: message.dom_hints || [],
     company_guess: message.company_guess || null,
     role_guess: message.role_guess || null,
     page_text: message.page_text || null,
+    extracted_data: message.extracted_data || null,
   });
   sendResponse({ received: true });
 });

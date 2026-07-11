@@ -1,12 +1,30 @@
 const BACKEND_URL = "http://localhost:8787";
 
 let cache = [];
+let currentTab = "review";
 
 const listEl = document.getElementById("list");
 const emptyEl = document.getElementById("empty");
 const countEl = document.getElementById("count");
 const subheadEl = document.getElementById("subhead");
 const statusEl = document.getElementById("backendStatus");
+const autoDetectToggle = document.getElementById("auto-detect-toggle");
+const searchInput = document.getElementById("search-input");
+
+let searchQuery = "";
+
+searchInput.addEventListener("input", (e) => {
+  searchQuery = e.target.value.toLowerCase();
+  render();
+});
+
+chrome.storage.local.get(["autoDetectEnabled"], (res) => {
+  autoDetectToggle.checked = res.autoDetectEnabled !== false; // default true
+});
+
+autoDetectToggle.addEventListener("change", (e) => {
+  chrome.storage.local.set({ autoDetectEnabled: e.target.checked });
+});
 
 const manualTriggerBtn = document.getElementById("manual-trigger-btn");
 if (manualTriggerBtn) {
@@ -51,85 +69,243 @@ async function fetchApplications() {
 }
 
 function filteredRows() {
-  return cache.filter((a) => a.status !== "ignored");
+  return cache.filter((a) => {
+    if (a.status === "ignored") return false;
+    
+    let matchesTab = false;
+    if (currentTab === "review") {
+      matchesTab = a.status === "pending";
+    } else if (currentTab === "confirmed") {
+      matchesTab = a.status === "confirmed" || a.status === "edited" || a.status === "auto_confirmed";
+    }
+    if (!matchesTab) return false;
+
+    if (searchQuery) {
+      const co = (a.company || "").toLowerCase();
+      const ro = (a.role || "").toLowerCase();
+      if (!co.includes(searchQuery) && !ro.includes(searchQuery)) {
+        return false;
+      }
+    }
+    
+    return true;
+  });
 }
 
 function tierLabel(tier) {
   return { confirmed: "Confirmed", reasonable: "Reasonable", low: "Low", ignore: "Ignored" }[tier] || tier;
 }
 
+function updateTabBadges() {
+  const reviewCount = cache.filter(a => a.status === "pending" && a.status !== "ignored").length;
+  const confirmedCount = cache.filter(a => a.status === "confirmed" || a.status === "edited" || a.status === "auto_confirmed").length;
+  
+  const badgeReview = document.getElementById("badge-review");
+  const badgeConfirmed = document.getElementById("badge-confirmed");
+  
+  if (badgeReview) badgeReview.textContent = reviewCount;
+  if (badgeConfirmed) badgeConfirmed.textContent = confirmedCount;
+}
+
+function isToday(date) {
+  const today = new Date();
+  return date.getDate() === today.getDate() && date.getMonth() === today.getMonth() && date.getFullYear() === today.getFullYear();
+}
+
+function isYesterday(date) {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  return date.getDate() === yesterday.getDate() && date.getMonth() === yesterday.getMonth() && date.getFullYear() === yesterday.getFullYear();
+}
+
+function updateStats() {
+  let todayCount = 0;
+  let yesterdayCount = 0;
+  cache.forEach(a => {
+    if (a.status === "ignored") return;
+    const d = new Date(a.first_detected_at);
+    if (isToday(d)) todayCount++;
+    else if (isYesterday(d)) yesterdayCount++;
+  });
+  
+  const statToday = document.getElementById("stat-today");
+  const statYesterday = document.getElementById("stat-yesterday");
+  if (statToday) statToday.textContent = todayCount;
+  if (statYesterday) statYesterday.textContent = yesterdayCount;
+}
+
+function renderRow(app, index) {
+  const row = document.createElement("div");
+  row.className = `row`;
+  row.style.animationDelay = `${index * 0.05}s`;
+
+  let sourceText = "unknown";
+  try {
+    const parsedSignals = JSON.parse(app.signals_json);
+    const isEmail = parsedSignals.some(s => s.source === "email");
+    if (app.ats_source) {
+      sourceText = app.ats_source;
+    } else if (isEmail) {
+      sourceText = "Email";
+    } else {
+      sourceText = "Browser Extension";
+    }
+  } catch (_) {}
+
+  const weights = {
+    jd: 3,
+    qualification: 3,
+    experience: 3,
+    salary: 2,
+    location: 1,
+    job_type: 1,
+    company: 1,
+    role: 1
+  };
+  
+  let score = 0;
+  for (const [f, weight] of Object.entries(weights)) {
+    if (app[f] && app[f].trim() !== "" && app[f].trim().toLowerCase() !== "unknown company" && app[f].trim().toLowerCase() !== "unknown role") {
+      score += weight;
+    }
+  }
+  
+  let richnessClass = "richness-low";
+  let richnessText = "Low detail";
+  if (score >= 10) {
+    richnessClass = "richness-high";
+    richnessText = "High detail";
+  } else if (score >= 5) {
+    richnessClass = "richness-medium";
+    richnessText = "Med detail";
+  }
+
+  row.innerHTML = `
+    <div class="row-main" style="cursor: pointer;" data-action="toggle-details" data-id="${app.id}">
+      <div class="row-top">
+        <div>
+          <div class="row-company">${escapeHtml(app.company)}</div>
+          <div class="row-role">${app.url ? `<a href="${escapeHtml(app.url)}" target="_blank" style="color: inherit; text-decoration: underline;" onclick="event.stopPropagation();">${escapeHtml(app.role)}</a>` : escapeHtml(app.role)}</div>
+        </div>
+        <div class="row-richness" title="${richnessText}">
+          <span class="richness-dot ${richnessClass}"></span>
+        </div>
+      </div>
+      <div class="row-source">via ${sourceText}</div>
+    </div>
+    <div class="row-actions">
+      ${app.status === 'pending' ? `
+        <button class="confirm" data-action="confirm" data-id="${app.id}">Confirm</button>
+        <button data-action="edit" data-id="${app.id}">Edit</button>
+        <button class="ignore" data-action="ignore" data-id="${app.id}">Ignore</button>
+        <button class="delete icon-btn" data-action="delete" data-id="${app.id}" title="Delete">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+        </button>
+      ` : `
+        <button data-action="edit" data-id="${app.id}" style="margin-left: auto; margin-right: 8px;">Edit</button>
+        <button class="delete icon-btn" data-action="delete" data-id="${app.id}" title="Delete">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+        </button>
+      `}
+    </div>
+    <div class="app-details" id="details-${app.id}">
+      <div class="detail-item"><strong>Date Filled:</strong> ${new Date(app.first_detected_at).toLocaleDateString(undefined, {year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})}</div>
+      ${app.location ? `<div class="detail-item"><strong>Location:</strong> ${escapeHtml(app.location)}</div>` : ''}
+      ${app.job_type ? `<div class="detail-item"><strong>Type:</strong> ${escapeHtml(app.job_type)}</div>` : ''}
+      ${app.salary ? `<div class="detail-item"><strong>Salary:</strong> ${escapeHtml(app.salary)}</div>` : ''}
+      ${app.experience ? `<div class="detail-item"><strong>Experience:</strong> ${escapeHtml(app.experience)}</div>` : ''}
+      ${app.qualification ? `<div class="detail-item"><strong>Qualification:</strong> ${escapeHtml(app.qualification)}</div>` : ''}
+      ${app.jd ? `<div class="detail-item jd"><strong>Job Description:</strong><br/>${escapeHtml(app.jd)}</div>` : ''}
+    </div>
+    <div class="edit-form" id="edit-${app.id}">
+      <input type="text" placeholder="Company" value="${escapeHtml(app.company)}" data-field="company" />
+      <input type="text" placeholder="Role" value="${escapeHtml(app.role)}" data-field="role" />
+      <input type="text" placeholder="Location" value="${escapeHtml(app.location)}" data-field="location" />
+      <input type="text" placeholder="Job Type" value="${escapeHtml(app.job_type)}" data-field="job_type" />
+      <input type="text" placeholder="Salary" value="${escapeHtml(app.salary)}" data-field="salary" />
+      <input type="text" placeholder="Experience" value="${escapeHtml(app.experience)}" data-field="experience" />
+      <input type="text" placeholder="Qualification" value="${escapeHtml(app.qualification)}" data-field="qualification" />
+      <textarea placeholder="Job Description" data-field="jd" rows="4">${escapeHtml(app.jd)}</textarea>
+      <div class="save-row">
+        <button data-action="save-edit" data-id="${app.id}">Save</button>
+      </div>
+    </div>
+  `;
+  return row;
+}
+
 function render() {
+  updateTabBadges();
+  updateStats();
   const rows = filteredRows();
   listEl.innerHTML = "";
   emptyEl.hidden = rows.length > 0;
+  
+  if (rows.length === 0) {
+    const emptyTitle = emptyEl.querySelector(".empty-title");
+    const emptyBody = emptyEl.querySelector(".empty-body");
+    if (currentTab === "review") {
+      emptyTitle.textContent = "Nothing waiting on you";
+      if (searchQuery) emptyBody.textContent = "No applications match your search.";
+      else emptyBody.textContent = "Detected applications will land here for a quick confirm, edit, or ignore.";
+    } else {
+      emptyTitle.textContent = "No tracked jobs";
+      if (searchQuery) emptyBody.textContent = "No applications match your search.";
+      else emptyBody.textContent = "Jobs you confirm or edit will appear here.";
+    }
+  }
+
   countEl.textContent = `${rows.length} item${rows.length === 1 ? "" : "s"}`;
 
-  rows.forEach((app, index) => {
-    const row = document.createElement("div");
-    row.className = `row tier-${app.confidence_tier}`;
-    row.style.animationDelay = `${index * 0.05}s`;
+  // Sort rows descending by date to preserve grouping order
+  rows.sort((a, b) => new Date(b.first_detected_at) - new Date(a.first_detected_at));
 
-    let sourceText = "unknown";
-    try {
-      const parsedSignals = JSON.parse(app.signals_json);
-      const isEmail = parsedSignals.some(s => s.source === "email");
-      if (app.ats_source) {
-        sourceText = app.ats_source;
-      } else if (isEmail) {
-        sourceText = "Email";
-      } else {
-        sourceText = "Browser Extension";
-      }
-    } catch (_) {}
+  function getDateLabel(d) {
+    if (isToday(d)) return "Today";
+    if (isYesterday(d)) return "Yesterday";
+    
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    const dStart = new Date(d);
+    dStart.setHours(0,0,0,0);
+    
+    const diffTime = today.getTime() - dStart.getTime();
+    const diffDays = Math.round(diffTime / (1000 * 3600 * 24));
+    
+    if (diffDays > 0 && diffDays < 7) {
+      return d.toLocaleDateString(undefined, { weekday: 'long' });
+    } else {
+      return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    }
+  }
 
-    row.innerHTML = `
-      <div class="row-main" style="cursor: pointer;" data-action="toggle-details" data-id="${app.id}">
-        <div class="row-top">
-          <div>
-            <div class="row-company">${escapeHtml(app.company)}</div>
-            <div class="row-role">${app.url ? `<a href="${escapeHtml(app.url)}" target="_blank" style="color: inherit; text-decoration: underline;" onclick="event.stopPropagation();">${escapeHtml(app.role)}</a>` : escapeHtml(app.role)}</div>
-          </div>
-          <div class="row-score">${app.status === 'pending' ? tierLabel(app.confidence_tier) : app.status.replace("_", " ")}</div>
-        </div>
-        <div class="row-source">via ${sourceText}</div>
-      </div>
-      <div class="row-actions">
-        ${app.status === 'pending' ? `
-          <button class="confirm" data-action="confirm" data-id="${app.id}">Confirm</button>
-          <button data-action="edit" data-id="${app.id}">Edit</button>
-          <button class="ignore" data-action="ignore" data-id="${app.id}">Ignore</button>
-          <button class="delete icon-btn" data-action="delete" data-id="${app.id}" title="Delete">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
-          </button>
-        ` : `
-          <button data-action="edit" data-id="${app.id}" style="margin-left: auto; margin-right: 8px;">Edit</button>
-          <button class="delete icon-btn" data-action="delete" data-id="${app.id}" title="Delete">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
-          </button>
-        `}
-      </div>
-      <div class="app-details" id="details-${app.id}">
-        <div class="detail-item"><strong>Date Filled:</strong> ${new Date(app.first_detected_at).toLocaleDateString(undefined, {year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})}</div>
-        ${app.location ? `<div class="detail-item"><strong>Location:</strong> ${escapeHtml(app.location)}</div>` : ''}
-        ${app.job_type ? `<div class="detail-item"><strong>Type:</strong> ${escapeHtml(app.job_type)}</div>` : ''}
-        ${app.salary ? `<div class="detail-item"><strong>Salary:</strong> ${escapeHtml(app.salary)}</div>` : ''}
-        ${app.experience ? `<div class="detail-item"><strong>Experience:</strong> ${escapeHtml(app.experience)}</div>` : ''}
-        ${app.jd ? `<div class="detail-item jd"><strong>Job Description:</strong><br/>${escapeHtml(app.jd)}</div>` : ''}
-      </div>
-      <div class="edit-form" id="edit-${app.id}">
-        <input type="text" placeholder="Company" value="${escapeHtml(app.company)}" data-field="company" />
-        <input type="text" placeholder="Role" value="${escapeHtml(app.role)}" data-field="role" />
-        <input type="text" placeholder="Location" value="${escapeHtml(app.location)}" data-field="location" />
-        <input type="text" placeholder="Job Type" value="${escapeHtml(app.job_type)}" data-field="job_type" />
-        <input type="text" placeholder="Salary" value="${escapeHtml(app.salary)}" data-field="salary" />
-        <input type="text" placeholder="Experience" value="${escapeHtml(app.experience)}" data-field="experience" />
-        <textarea placeholder="Job Description" data-field="jd" rows="4">${escapeHtml(app.jd)}</textarea>
-        <div class="save-row">
-          <button data-action="save-edit" data-id="${app.id}">Save</button>
-        </div>
-      </div>
-    `;
-    listEl.appendChild(row);
+  const grouped = new Map();
+  rows.forEach(app => {
+    const d = new Date(app.first_detected_at);
+    const label = getDateLabel(d);
+    if (!grouped.has(label)) {
+      grouped.set(label, []);
+    }
+    grouped.get(label).push(app);
+  });
+
+  let displayIndex = 0;
+  grouped.forEach((items, title) => {
+    if (items.length === 0) return;
+    
+    const groupDiv = document.createElement("div");
+    groupDiv.className = "date-group";
+    
+    const header = document.createElement("div");
+    header.className = "date-group-header";
+    header.textContent = title;
+    groupDiv.appendChild(header);
+    
+    items.forEach(app => {
+      groupDiv.appendChild(renderRow(app, displayIndex++));
+    });
+    
+    listEl.appendChild(groupDiv);
   });
 }
 
@@ -146,7 +322,12 @@ listEl.addEventListener("click", async (e) => {
   const id = target.dataset.id;
 
   if (action === "toggle-details") {
-    document.getElementById(`details-${id}`).classList.toggle("open");
+    const detailsEl = document.getElementById(`details-${id}`);
+    const isOpening = !detailsEl.classList.contains("open");
+    document.querySelectorAll(".app-details.open, .edit-form.open").forEach(el => el.classList.remove("open"));
+    if (isOpening) {
+      detailsEl.classList.add("open");
+    }
   } else if (action === "confirm") {
     await fetch(`${BACKEND_URL}/applications/${id}/confirm`, { method: "POST" });
     fetchApplications();
@@ -159,7 +340,12 @@ listEl.addEventListener("click", async (e) => {
       fetchApplications();
     }
   } else if (action === "edit") {
-    document.getElementById(`edit-${id}`).classList.toggle("open");
+    const editEl = document.getElementById(`edit-${id}`);
+    const isOpening = !editEl.classList.contains("open");
+    document.querySelectorAll(".app-details.open, .edit-form.open").forEach(el => el.classList.remove("open"));
+    if (isOpening) {
+      editEl.classList.add("open");
+    }
   } else if (action === "save-edit") {
     const form = document.getElementById(`edit-${id}`);
     const company = form.querySelector('[data-field="company"]').value.trim();
@@ -168,14 +354,26 @@ listEl.addEventListener("click", async (e) => {
     const job_type = form.querySelector('[data-field="job_type"]').value.trim();
     const salary = form.querySelector('[data-field="salary"]').value.trim();
     const experience = form.querySelector('[data-field="experience"]').value.trim();
+    const qualification = form.querySelector('[data-field="qualification"]').value.trim();
     const jd = form.querySelector('[data-field="jd"]').value.trim();
     await fetch(`${BACKEND_URL}/applications/${id}/edit`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ company, role, location, job_type, salary, experience, jd }),
+      body: JSON.stringify({ company, role, location, job_type, salary, experience, qualification, jd }),
     });
     fetchApplications();
   }
 });
 
 fetchApplications();
+
+// Tab switching logic
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", (e) => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    const targetBtn = e.currentTarget;
+    targetBtn.classList.add("active");
+    currentTab = targetBtn.dataset.tab;
+    render();
+  });
+});

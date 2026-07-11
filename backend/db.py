@@ -50,10 +50,16 @@ def init_db():
             experience TEXT,
             location TEXT,
             job_type TEXT,
+            qualification TEXT,
             first_detected_at TEXT NOT NULL,
             last_updated_at TEXT NOT NULL
         )
         """)
+        try:
+            conn.execute("ALTER TABLE applications ADD COLUMN qualification TEXT")
+        except sqlite3.OperationalError:
+            pass
+        
         conn.execute("""
         CREATE TABLE IF NOT EXISTS signal_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -90,20 +96,20 @@ def find_candidate_duplicate(company: str, role: str, window_days: int = 30):
     return None
 
 
-def insert_application(company, role, ats_source, score, tier, status, signals, url=None, jd=None, salary=None, experience=None, location=None, job_type=None):
+def insert_application(company, role, ats_source, score, tier, status, signals, url=None, jd=None, salary=None, experience=None, location=None, job_type=None, qualification=None):
     now = _now()
     with get_conn() as conn:
         cur = conn.execute(
             """INSERT INTO applications
                (company, role, url, ats_source, confidence_score, confidence_tier, status,
-                signals_json, jd, salary, experience, location, job_type, first_detected_at, last_updated_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (company, role, url, ats_source, score, tier, status, json.dumps(signals), jd, salary, experience, location, job_type, now, now),
+                signals_json, jd, salary, experience, location, job_type, qualification, first_detected_at, last_updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (company, role, url, ats_source, score, tier, status, json.dumps(signals), jd, salary, experience, location, job_type, qualification, now, now),
         )
         return cur.lastrowid
 
 
-def merge_into_application(app_id: int, new_signals: list, jd=None, salary=None, experience=None, location=None, job_type=None):
+def merge_into_application(app_id: int, new_signals: list, jd=None, salary=None, experience=None, location=None, job_type=None, qualification=None):
     """Duplicate found: fold new evidence into the existing row instead of
     creating a new entry (per duplicate-detection requirement).
 
@@ -148,12 +154,13 @@ def merge_into_application(app_id: int, new_signals: list, jd=None, salary=None,
         new_experience = experience or row["experience"]
         new_location = location or row["location"]
         new_job_type = job_type or row["job_type"]
+        new_qualification = qualification or row["qualification"]
 
         conn.execute(
             """UPDATE applications 
-               SET signals_json=?, confidence_score=?, confidence_tier=?, status=?, jd=?, salary=?, experience=?, location=?, job_type=?, last_updated_at=? 
+               SET signals_json=?, confidence_score=?, confidence_tier=?, status=?, jd=?, salary=?, experience=?, location=?, job_type=?, qualification=?, last_updated_at=? 
                WHERE id=?""",
-            (json.dumps(deduped_signals), merged_score, merged_tier, new_status, new_jd, new_salary, new_experience, new_location, new_job_type, _now(), app_id),
+            (json.dumps(deduped_signals), merged_score, merged_tier, new_status, new_jd, new_salary, new_experience, new_location, new_job_type, new_qualification, _now(), app_id),
         )
         return merged_score, merged_tier
 
@@ -173,10 +180,10 @@ def get_application(app_id: int):
         return dict(row) if row else None
 
 
-def update_application_status(app_id: int, status: str, company: str | None = None, role: str | None = None, jd: str | None = None, salary: str | None = None, experience: str | None = None, location: str | None = None, job_type: str | None = None):
+def update_application_status(app_id: int, status: str, company: str | None = None, role: str | None = None, jd: str | None = None, salary: str | None = None, experience: str | None = None, location: str | None = None, job_type: str | None = None, qualification: str | None = None):
     with get_conn() as conn:
-        if company or role or jd or salary or experience or location or job_type:
-            existing = conn.execute("SELECT company, role, jd, salary, experience, location, job_type FROM applications WHERE id=?", (app_id,)).fetchone()
+        if company or role or jd or salary or experience or location or job_type or qualification:
+            existing = conn.execute("SELECT company, role, jd, salary, experience, location, job_type, qualification FROM applications WHERE id=?", (app_id,)).fetchone()
             company = company or existing["company"]
             role = role or existing["role"]
             jd = jd if jd is not None else existing["jd"]
@@ -184,9 +191,10 @@ def update_application_status(app_id: int, status: str, company: str | None = No
             experience = experience if experience is not None else existing["experience"]
             location = location if location is not None else existing["location"]
             job_type = job_type if job_type is not None else existing["job_type"]
+            qualification = qualification if qualification is not None else existing.get("qualification")
             conn.execute(
-                "UPDATE applications SET status=?, company=?, role=?, jd=?, salary=?, experience=?, location=?, job_type=?, last_updated_at=? WHERE id=?",
-                (status, company, role, jd, salary, experience, location, job_type, _now(), app_id),
+                "UPDATE applications SET status=?, company=?, role=?, jd=?, salary=?, experience=?, location=?, job_type=?, qualification=?, last_updated_at=? WHERE id=?",
+                (status, company, role, jd, salary, experience, location, job_type, qualification, _now(), app_id),
             )
         else:
             conn.execute(

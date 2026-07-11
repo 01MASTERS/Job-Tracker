@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 import db
-from models import BrowserSignal, EmailSignalIn, EditPayload
+from models import BrowserSignal, EmailSignalIn, EditPayload, ExtractPageRequest
 from ats_parsers import match_ats
 from email_parser import parse_email
 from confidence import Signal, combine_signals, score_to_tier, status_for_tier, TIER_IGNORE
@@ -40,7 +40,7 @@ def _startup():
     db.init_db()
 
 
-def _resolve_application(company: str, role: str, ats_source: str | None, signals: list[Signal], url: str | None = None, jd: str | None = None, salary: str | None = None, experience: str | None = None, location: str | None = None, job_type: str | None = None):
+def _resolve_application(company: str, role: str, ats_source: str | None, signals: list[Signal], url: str | None = None, jd: str | None = None, salary: str | None = None, experience: str | None = None, location: str | None = None, job_type: str | None = None, qualification: str | None = None):
     """Shared logic: score signals, check for a duplicate, and either merge
     into an existing application or insert a new one."""
     score = combine_signals(signals)
@@ -56,11 +56,28 @@ def _resolve_application(company: str, role: str, ats_source: str | None, signal
 
     dup = db.find_candidate_duplicate(company, role)
     if dup:
-        merged_score, merged_tier = db.merge_into_application(dup["id"], signal_dicts, jd=jd, salary=salary, experience=experience, location=location, job_type=job_type)
+        merged_score, merged_tier = db.merge_into_application(dup["id"], signal_dicts, jd=jd, salary=salary, experience=experience, location=location, job_type=job_type, qualification=qualification)
         return dup["id"], merged_score, merged_tier
 
-    app_id = db.insert_application(company, role, ats_source, score, tier, status, signal_dicts, url=url, jd=jd, salary=salary, experience=experience, location=location, job_type=job_type)
+    app_id = db.insert_application(company, role, ats_source, score, tier, status, signal_dicts, url=url, jd=jd, salary=salary, experience=experience, location=location, job_type=job_type, qualification=qualification)
     return app_id, score, tier
+
+@app.post("/extract_page")
+def extract_page(request: ExtractPageRequest):
+    import llm_extractor
+    company, role, source, jd, salary, experience, location, job_type, qualification, page_type = llm_extractor.extract(request.page_text)
+    return {
+        "company": company,
+        "role": role,
+        "source": source,
+        "jd": jd,
+        "salary": salary,
+        "experience": experience,
+        "location": location,
+        "job_type": job_type,
+        "qualification": qualification,
+        "page_type": page_type
+    }
 
 
 @app.post("/signals/browser")
@@ -96,10 +113,22 @@ def receive_browser_signal(signal: BrowserSignal):
     experience = None
     location = None
     job_type = None
+    qualification = None
 
-    if signal.event_type in ("form_submit", "dom_confirmation", "manual_trigger") and signal.page_text:
+    if signal.extracted_data:
+        ext = signal.extracted_data
+        if ext.get("company"): company = ext.get("company")
+        if ext.get("role"): role = ext.get("role")
+        if ext.get("jd"): jd = ext.get("jd")
+        if ext.get("salary"): salary = ext.get("salary")
+        if ext.get("experience"): experience = ext.get("experience")
+        if ext.get("source") and not ats_name: ats_name = ext.get("source")
+        if ext.get("location"): location = ext.get("location")
+        if ext.get("job_type"): job_type = ext.get("job_type")
+        if ext.get("qualification"): qualification = ext.get("qualification")
+    elif signal.event_type in ("form_submit", "dom_confirmation", "manual_trigger") and signal.page_text:
         import llm_extractor
-        llm_company, llm_role, llm_source, llm_jd, llm_salary, llm_experience, llm_location, llm_job_type = llm_extractor.extract(signal.page_text)
+        llm_company, llm_role, llm_source, llm_jd, llm_salary, llm_experience, llm_location, llm_job_type, llm_qualification, llm_page_type = llm_extractor.extract(signal.page_text)
         if llm_company:
             company = llm_company
         if llm_role:
@@ -116,6 +145,8 @@ def receive_browser_signal(signal: BrowserSignal):
             location = llm_location
         if llm_job_type:
             job_type = llm_job_type
+        if llm_qualification:
+            qualification = llm_qualification
 
     company = company or "Unknown Company"
     role = role or "Unknown Role"
@@ -123,7 +154,7 @@ def receive_browser_signal(signal: BrowserSignal):
     sig = Signal(source="ats_dom" if ats_name else "browser_url", weight=weight,
                  detail={"url": signal.url, "ats": ats_name, "event_type": signal.event_type})
 
-    app_id, score, tier = _resolve_application(company, role, ats_name, [sig], url=signal.url, jd=jd, salary=salary, experience=experience, location=location, job_type=job_type)
+    app_id, score, tier = _resolve_application(company, role, ats_name, [sig], url=signal.url, jd=jd, salary=salary, experience=experience, location=location, job_type=job_type, qualification=qualification)
     db.log_signal("browser_url", signal.model_dump(), app_id)
     return {"application_id": app_id, "score": score, "tier": tier}
 
@@ -172,7 +203,8 @@ def edit_application(app_id: int, payload: EditPayload):
         salary=payload.salary,
         experience=payload.experience,
         location=payload.location,
-        job_type=payload.job_type
+        job_type=payload.job_type,
+        qualification=payload.qualification
     )
     return {"ok": True}
 

@@ -27,17 +27,20 @@ Extract the following information from the provided webpage text of a recently s
 - "experience": The required experience or qualifications if mentioned
 - "location": The job location (e.g., "Remote", "New York, NY", "London")
 - "job_type": The type of job (e.g., "Full-time", "Part-time", "Contract", "Internship")
+- "qualification": The qualification or eligibility criteria if explicitly mentioned (e.g., "Bachelor's degree in CS", "US Citizen").
+- "page_type": Classify the text as "jd" (looks like a job description page), "form" (looks like an application form with mostly fields like Name, Email, Resume, etc.), or "both" (contains both a full job description and an application form).
 
 Respond ONLY with a valid JSON object containing these keys.
+Be extremely accurate and concise. Only extract explicit requirements present in the text, do not guess or hallucinate.
 If a value cannot be found, set it to null. Do not include markdown formatting or any other text.
 
 Text to extract from:
 {text}
 """
 
-def extract(page_text: str) -> tuple[str | None, str | None, str | None, str | None, str | None, str | None, str | None, str | None]:
+def extract(page_text: str) -> tuple[str | None, str | None, str | None, str | None, str | None, str | None, str | None, str | None, str | None, str | None]:
     if not page_text or LLM_PROVIDER == "none":
-        return None, None, None, None, None, None, None, None
+        return None, None, None, None, None, None, None, None, None, None
         
     prompt = PROMPT_TEMPLATE.format(text=page_text)
     
@@ -59,7 +62,7 @@ def extract(page_text: str) -> tuple[str | None, str | None, str | None, str | N
             data = json.loads(response.text)
             logger.info(f"--- LLM Response ---")
             logger.info(json.dumps(data))
-            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type")
+            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type"), data.get("qualification"), data.get("page_type")
             
         elif LLM_PROVIDER == "ollama":
             res = requests.post(OLLAMA_URL, json={
@@ -72,7 +75,7 @@ def extract(page_text: str) -> tuple[str | None, str | None, str | None, str | N
             data = json.loads(res.json()["response"])
             logger.info(f"--- LLM Response ---")
             logger.info(json.dumps(data))
-            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type")
+            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type"), data.get("qualification"), data.get("page_type")
             
         elif LLM_PROVIDER == "openai":
             headers = {"Content-Type": "application/json"}
@@ -87,12 +90,12 @@ def extract(page_text: str) -> tuple[str | None, str | None, str | None, str | N
             data = json.loads(res.json()["choices"][0]["message"]["content"])
             logger.info(f"--- LLM Response ---")
             logger.info(json.dumps(data))
-            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type")
+            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type"), data.get("qualification"), data.get("page_type")
             
         else:
             logger.warning(f"Unknown LLM provider configured: {LLM_PROVIDER}")
-            return None, None, None, None, None, None, None, None
+            return None, None, None, None, None, None, None, None, None, None
             
     except Exception as e:
         logger.error(f"LLM extraction failed ({LLM_PROVIDER}): {e}")
-        return None, None, None, None, None, None, None, None
+        return None, None, None, None, None, None, None, None, None, None

@@ -8,6 +8,10 @@ class BrowserSignal(BaseModel):
     company_guess: str | None = None
     role_guess: str | None = None
     page_text: str | None = None
+    extracted_data: dict | None = None
+
+class ExtractPageRequest(BaseModel):
+    page_text: str
 
 
 class EmailSignalIn(BaseModel):
@@ -24,6 +28,7 @@ class EditPayload(BaseModel):
     experience: str | None = None
     location: str | None = None
     job_type: str | None = None
+    qualification: str | None = None
 
 
 class ApplicationOut(BaseModel):
@@ -41,5 +46,6 @@ class ApplicationOut(BaseModel):
     experience: str | None = None
     location: str | None = None
     job_type: str | None = None
+    qualification: str | None = None
     first_detected_at: str
     last_updated_at: str

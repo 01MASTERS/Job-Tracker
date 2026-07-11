@@ -17,8 +17,32 @@
       <h1>Application queue</h1>
       <p id="subhead" style="margin: 2px 0 0; font-size: 11.5px; color: var(--ink-soft);">Connecting…</p>
     </div>
-    <button id="manual-trigger-btn" class="add-job-btn">Add Job</button>
+    <div style="display: flex; align-items: center; gap: 16px;">
+      <label class="toggle-container" title="Auto-detect applications in background" style="margin: 0;">
+        <span style="font-size: 10px; font-weight: 600; text-transform: uppercase;">Auto</span>
+        <div class="switch">
+          <input type="checkbox" id="auto-detect-toggle" checked>
+          <span class="slider"></span>
+        </div>
+      </label>
+      <button id="manual-trigger-btn" class="add-job-btn">Add Job</button>
+    </div>
   </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="review">Needs Review <span class="tab-badge" id="badge-review">0</span></button>
+    <button class="tab-btn" data-tab="confirmed">Tracked <span class="tab-badge" id="badge-confirmed">0</span></button>
+  </div>
+  
+  <div class="controls-bar">
+    <div class="search-container">
+      <input type="text" id="search-input" placeholder="Search role or company..." />
+    </div>
+  </div>
+
+  <div class="sticky-stats">
+    Filled: <span id="stat-today">0</span> today, <span id="stat-yesterday">0</span> yesterday
+  </div>
 
   <main id="list" class="list">
     <!-- rows injected by popup.js -->

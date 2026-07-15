@@ -44,6 +44,25 @@
     Filled: <span id="stat-today">0</span> today, <span id="stat-yesterday">0</span> yesterday
   </div>
 
+  <div id="manual-add-section" style="display: none; padding: 0 16px 12px 16px;">
+    <button id="show-manual-add-btn" class="add-job-btn" style="width: 100%; margin-bottom: 8px;">+ Add Job Manually</button>
+    <div id="manual-add-form" class="manual-add-form" style="display: none; max-height: 400px; overflow-y: auto;">
+      <input type="text" id="manual-company" placeholder="Company Name (Required)" required />
+      <input type="text" id="manual-role" placeholder="Role / Title (Required)" required />
+      <input type="url" id="manual-url" placeholder="URL (Optional)" />
+      <input type="text" id="manual-location" placeholder="Location (Optional)" />
+      <input type="text" id="manual-job_type" placeholder="Job Type (Optional)" />
+      <input type="text" id="manual-salary" placeholder="Salary (Optional)" />
+      <input type="text" id="manual-experience" placeholder="Experience (Optional)" />
+      <input type="text" id="manual-qualification" placeholder="Qualification (Optional)" />
+      <textarea id="manual-jd" placeholder="Job Description (Optional)" rows="3" style="background: var(--bg-input); border: 1px solid var(--border-subtle); color: var(--text-main); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; font-family: inherit; width: 100%; resize: vertical;"></textarea>
+      <div style="display: flex; gap: 8px; margin-top: 8px;">
+        <button id="manual-save-btn" class="confirm" style="flex: 1;">Save</button>
+        <button id="manual-cancel-btn" style="flex: 1;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <main id="list" class="list">
     <!-- rows injected by popup.js -->
   </main>

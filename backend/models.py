@@ -49,3 +49,14 @@ class ApplicationOut(BaseModel):
     qualification: str | None = None
     first_detected_at: str
     last_updated_at: str
+
+class ManualApplicationPayload(BaseModel):
+    company: str
+    role: str
+    url: str | None = None
+    location: str | None = None
+    job_type: str | None = None
+    salary: str | None = None
+    experience: str | None = None
+    qualification: str | None = None
+    jd: str | None = None

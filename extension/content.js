@@ -67,15 +67,7 @@ const CONFIRMATION_PHRASES = [
   "your application has been received",
 ];
 
-let recentJDs = [];
-chrome.storage.local.get(["recentJDs"], (res) => {
-  recentJDs = res.recentJDs || [];
-});
-chrome.storage.onChanged.addListener((changes) => {
-  if (changes.recentJDs) {
-    recentJDs = changes.recentJDs.newValue || [];
-  }
-});
+
 
 function guessRoleFromPage() {
   if (extractedRoleFromDOM) return extractedRoleFromDOM.slice(0, 120);
@@ -154,96 +146,14 @@ chrome.storage.onChanged.addListener((changes) => {
   }
 });
 
-let lastExtractTime = 0;
 
-function saveJDToStorage() {
-  if (!autoDetectEnabled) return;
-
-  const currentText = document.body?.innerText || "";
-  const lowerText = currentText.toLowerCase();
-  const isConfirmation = CONFIRMATION_PHRASES.some(p => lowerText.includes(p));
-  
-  if (isConfirmation || currentText.length < 500) return;
-
-  // Debounce the extraction to avoid spamming the backend
-  if (Date.now() - lastExtractTime < 10000) return;
-  lastExtractTime = Date.now();
-
-  chrome.runtime.sendMessage({
-    type: "extract_page",
-    page_text: currentText
-  }, (response) => {
-    if (chrome.runtime.lastError || !response) return;
-    
-    // Only save if it's classified as a JD or both
-    if (response.page_type === "jd" || response.page_type === "both") {
-      const company = response.company || guessCompanyFromPage();
-      const role = response.role || guessRoleFromPage();
-
-      const jdEntry = {
-        url: window.location.href,
-        hostname: window.location.hostname,
-        company: company,
-        role: role,
-        extracted_data: response,
-        timestamp: Date.now()
-      };
-
-      chrome.storage.local.get(["recentJDs"], (res) => {
-        let jds = res.recentJDs || [];
-        jds = jds.filter(jd => jd.url !== jdEntry.url); // deduplicate by exact URL
-        jds.unshift(jdEntry);
-        jds = jds.slice(0, 5); // keep last 5
-        chrome.storage.local.set({ recentJDs: jds });
-      });
-    }
-  });
-}
-
-// Initial grab and periodic grab for SPAs
-setTimeout(saveJDToStorage, 2000);
-setInterval(saveJDToStorage, 5000);
-
-function getBestCachedJD(currentCompany, currentRole) {
-  if (!recentJDs || recentJDs.length === 0) return null;
-  
-  let match = recentJDs.find(jd => 
-    jd.company && currentCompany && jd.company.toLowerCase() === currentCompany.toLowerCase() &&
-    jd.role && currentRole && jd.role.toLowerCase() === currentRole.toLowerCase()
-  );
-  if (match) return match;
-
-  match = recentJDs.find(jd => 
-    jd.hostname === location.hostname &&
-    jd.role && currentRole && jd.role.toLowerCase() === currentRole.toLowerCase()
-  );
-  if (match) return match;
-
-  const mostRecent = recentJDs[0];
-  if (Date.now() - mostRecent.timestamp < 15 * 60 * 1000) {
-    return mostRecent;
-  }
-  
-  return null;
-}
 
 function sendSignal(type, domHints = []) {
   if (!autoDetectEnabled && type !== "manual_trigger") return;
 
-  let pageText = document.body?.innerText || null;
   const company = guessCompanyFromPage();
   const role = guessRoleFromPage();
   
-  let extracted_data = null;
-
-  if (type === "form_submit" || type === "dom_confirmation" || type === "manual_trigger") {
-    const bestJd = getBestCachedJD(company, role);
-    if (bestJd && bestJd.extracted_data) {
-      extracted_data = bestJd.extracted_data;
-      pageText = null; // No need to send noisy text if we have perfect pre-extracted JSON!
-    }
-  }
-
   const payload = {
     type: "job_tracker_signal",
     url: window.location.href,
@@ -251,8 +161,8 @@ function sendSignal(type, domHints = []) {
     dom_hints: domHints,
     company_guess: company,
     role_guess: role,
-    page_text: pageText,
-    extracted_data: extracted_data
+    page_text: null,
+    extracted_data: null
   };
   chrome.runtime.sendMessage(payload);
 }

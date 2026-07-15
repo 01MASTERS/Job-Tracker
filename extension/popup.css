@@ -615,3 +615,64 @@ input:checked + .slider {
 input:checked + .slider:before {
   transform: translateX(12px);
 }
+
+/* Manual Add Form */
+.manual-add-form {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: expandIn 0.25s ease-out forwards;
+}
+
+.manual-add-form input {
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-family: inherit;
+  width: 100%;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.manual-add-form input:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
+}
+
+.manual-add-form input::placeholder {
+  color: var(--text-muted);
+}
+
+.manual-add-form button {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  border-radius: 6px;
+  padding: 7px 0;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--text-main);
+  transition: all 0.15s ease;
+}
+
+.manual-add-form button:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.manual-add-form button.confirm {
+  background: var(--accent-gradient);
+  border: none;
+  color: #fff;
+}
+.manual-add-form button.confirm:hover {
+  opacity: 0.9;
+}

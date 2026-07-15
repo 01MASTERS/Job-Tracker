@@ -20,6 +20,24 @@ chrome.storage.onChanged.addListener((changes) => {
   }
 });
 
+async function updateBadge() {
+  try {
+    const res = await fetch(`${BACKEND_URL}/applications?status=pending`);
+    if (res.ok) {
+      const pendingApps = await res.json();
+      const needsReview = pendingApps.filter(a => a.status === "pending" && a.status !== "ignored").length > 0;
+      if (needsReview) {
+        chrome.action.setBadgeText({ text: "i" });
+        chrome.action.setBadgeBackgroundColor({ color: "#f59e0b" });
+      } else {
+        chrome.action.setBadgeText({ text: "" });
+      }
+    }
+  } catch (err) {
+    // silently fail if backend is unreachable
+  }
+}
+
 async function flushQueue() {
   const data = await chrome.storage.local.get("offline_signals");
   const queue = data.offline_signals || [];
@@ -40,10 +58,7 @@ async function flushQueue() {
         body: JSON.stringify(payload),
       });
       if (res.ok) {
-        const respData = await res.json();
-        if (respData.tier === "reasonable" || respData.tier === "confirmed") {
-          badgeSet = true;
-        }
+        badgeSet = true;
       }
     } catch (err) {
       remaining.push(payload);
@@ -52,8 +67,7 @@ async function flushQueue() {
   
   await chrome.storage.local.set({ offline_signals: remaining });
   if (badgeSet) {
-    chrome.action.setBadgeText({ text: "!" });
-    chrome.action.setBadgeBackgroundColor({ color: "#2E7D32" });
+    updateBadge();
   }
 }
 
@@ -73,11 +87,7 @@ async function postSignal(payload) {
       console.warn("[job-tracker] backend rejected signal", res.status);
       return;
     }
-    const data = await res.json();
-    if (data.tier === "reasonable" || data.tier === "confirmed") {
-      chrome.action.setBadgeText({ text: "!" });
-      chrome.action.setBadgeBackgroundColor({ color: "#2E7D32" });
-    }
+    updateBadge();
     flushQueue();
   } catch (err) {
     console.warn("[job-tracker] offline. queueing signal:", err.message);
@@ -126,22 +136,6 @@ chrome.webNavigation.onHistoryStateUpdated.addListener((details) => {
 // Messages relayed up from content.js (form submit events, DOM confirmation
 // banner text, and any company/role guesses scraped from the page)
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message?.type === "extract_page") {
-    if (!autoDetectEnabled) {
-      sendResponse({ error: "Auto-detect is disabled" });
-      return false;
-    }
-    fetch(`${BACKEND_URL}/extract_page`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ page_text: message.page_text }),
-    })
-    .then(res => res.json())
-    .then(data => sendResponse(data))
-    .catch(err => sendResponse({ error: err.message }));
-    return true; // Keep channel open for async response
-  }
-
   if (message?.type !== "job_tracker_signal") return;
   
   // If auto-detect is off, only allow manual triggers
@@ -169,5 +163,5 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.action.setBadgeText({ text: "" });
+  updateBadge();
 });

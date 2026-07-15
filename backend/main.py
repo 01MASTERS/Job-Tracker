@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 import db
-from models import BrowserSignal, EmailSignalIn, EditPayload, ExtractPageRequest
+from models import BrowserSignal, EmailSignalIn, EditPayload, ExtractPageRequest, ManualApplicationPayload
 from ats_parsers import match_ats
 from email_parser import parse_email
 from confidence import Signal, combine_signals, score_to_tier, status_for_tier, TIER_IGNORE
@@ -223,4 +223,26 @@ def delete_application_route(app_id: int):
         raise HTTPException(404, "Application not found")
     db.delete_application(app_id)
     return {"ok": True}
+
+
+@app.post("/applications/manual")
+def create_manual_application(payload: ManualApplicationPayload):
+    # Manually created apps start out as 'confirmed'
+    app_id = db.insert_application(
+        company=payload.company,
+        role=payload.role,
+        ats_source="manual",
+        score=100.0,
+        tier="confirmed",
+        status="confirmed",
+        signals=[{"source": "manual", "weight": 100.0, "detail": {"url": payload.url}}],
+        url=payload.url,
+        location=payload.location,
+        job_type=payload.job_type,
+        salary=payload.salary,
+        experience=payload.experience,
+        qualification=payload.qualification,
+        jd=payload.jd
+    )
+    return {"ok": True, "application_id": app_id}
 

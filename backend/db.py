@@ -123,7 +123,7 @@ def merge_into_application(app_id: int, new_signals: list, jd=None, salary=None,
     from confidence import Signal, combine_signals, score_to_tier, status_for_tier
 
     with get_conn() as conn:
-        row = conn.execute("SELECT signals_json, status, jd, salary, experience, location, job_type FROM applications WHERE id=?", (app_id,)).fetchone()
+        row = conn.execute("SELECT signals_json, status, jd, salary, experience, location, job_type, qualification FROM applications WHERE id=?", (app_id,)).fetchone()
         existing_signals = json.loads(row["signals_json"])
         merged_signal_dicts = existing_signals + new_signals
 

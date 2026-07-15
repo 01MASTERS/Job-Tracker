@@ -55,9 +55,14 @@ async function fetchApplications() {
     statusEl.className = "backend-status ok";
     subheadEl.textContent = "Live";
     
-    // Clear the notification badge since the user is now looking at the queue
     if (chrome.action && chrome.action.setBadgeText) {
-      chrome.action.setBadgeText({ text: "" });
+      const reviewCount = cache.filter(a => a.status === "pending" && a.status !== "ignored").length;
+      if (reviewCount > 0) {
+        chrome.action.setBadgeText({ text: "i" });
+        chrome.action.setBadgeBackgroundColor({ color: "#f59e0b" });
+      } else {
+        chrome.action.setBadgeText({ text: "" });
+      }
     }
   } catch (err) {
     statusEl.textContent = "";
@@ -374,6 +379,98 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
     const targetBtn = e.currentTarget;
     targetBtn.classList.add("active");
     currentTab = targetBtn.dataset.tab;
+    const manualAddSection = document.getElementById("manual-add-section");
+    if (manualAddSection) {
+      manualAddSection.style.display = currentTab === "confirmed" ? "block" : "none";
+    }
     render();
   });
 });
+
+const showManualAddBtn = document.getElementById("show-manual-add-btn");
+const manualAddForm = document.getElementById("manual-add-form");
+const manualCancelBtn = document.getElementById("manual-cancel-btn");
+const manualSaveBtn = document.getElementById("manual-save-btn");
+
+if (showManualAddBtn) {
+  showManualAddBtn.addEventListener("click", () => {
+    showManualAddBtn.style.display = "none";
+    manualAddForm.style.display = "flex";
+  });
+}
+
+if (manualCancelBtn) {
+  manualCancelBtn.addEventListener("click", () => {
+    manualAddForm.style.display = "none";
+    showManualAddBtn.style.display = "block";
+    document.getElementById("manual-company").value = "";
+    document.getElementById("manual-role").value = "";
+    document.getElementById("manual-url").value = "";
+    document.getElementById("manual-location").value = "";
+    document.getElementById("manual-job_type").value = "";
+    document.getElementById("manual-salary").value = "";
+    document.getElementById("manual-experience").value = "";
+    document.getElementById("manual-qualification").value = "";
+    document.getElementById("manual-jd").value = "";
+  });
+}
+
+if (manualSaveBtn) {
+  manualSaveBtn.addEventListener("click", async () => {
+    const company = document.getElementById("manual-company").value.trim();
+    const role = document.getElementById("manual-role").value.trim();
+    const url = document.getElementById("manual-url").value.trim();
+    const location = document.getElementById("manual-location").value.trim();
+    const job_type = document.getElementById("manual-job_type").value.trim();
+    const salary = document.getElementById("manual-salary").value.trim();
+    const experience = document.getElementById("manual-experience").value.trim();
+    const qualification = document.getElementById("manual-qualification").value.trim();
+    const jd = document.getElementById("manual-jd").value.trim();
+
+    if (!company || !role) {
+      alert("Company and Role are required.");
+      return;
+    }
+
+    manualSaveBtn.textContent = "Saving...";
+    manualSaveBtn.disabled = true;
+
+    try {
+      await fetch(`${BACKEND_URL}/applications/manual`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          company, 
+          role, 
+          url: url || null,
+          location: location || null,
+          job_type: job_type || null,
+          salary: salary || null,
+          experience: experience || null,
+          qualification: qualification || null,
+          jd: jd || null
+        }),
+      });
+      
+      manualAddForm.style.display = "none";
+      showManualAddBtn.style.display = "block";
+      document.getElementById("manual-company").value = "";
+      document.getElementById("manual-role").value = "";
+      document.getElementById("manual-url").value = "";
+      document.getElementById("manual-location").value = "";
+      document.getElementById("manual-job_type").value = "";
+      document.getElementById("manual-salary").value = "";
+      document.getElementById("manual-experience").value = "";
+      document.getElementById("manual-qualification").value = "";
+      document.getElementById("manual-jd").value = "";
+      
+      fetchApplications();
+    } catch (e) {
+      console.warn("Failed to manually add application", e);
+      alert("Failed to save application.");
+    } finally {
+      manualSaveBtn.textContent = "Save";
+      manualSaveBtn.disabled = false;
+    }
+  });
+}

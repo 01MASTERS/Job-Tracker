@@ -54,11 +54,6 @@ def _resolve_application(company: str, role: str, ats_source: str | None, signal
         # still preserved via signal_log (called by the route handlers).
         return None, score, tier
 
-    dup = db.find_candidate_duplicate(company, role)
-    if dup:
-        merged_score, merged_tier = db.merge_into_application(dup["id"], signal_dicts, jd=jd, salary=salary, experience=experience, location=location, job_type=job_type, qualification=qualification)
-        return dup["id"], merged_score, merged_tier
-
     app_id = db.insert_application(company, role, ats_source, score, tier, status, signal_dicts, url=url, jd=jd, salary=salary, experience=experience, location=location, job_type=job_type, qualification=qualification)
     return app_id, score, tier
 
@@ -198,6 +193,7 @@ def edit_application(app_id: int, payload: EditPayload):
         app_id, "edited", 
         company=payload.company, 
         role=payload.role,
+        url=payload.url,
         jd=payload.jd,
         salary=payload.salary,
         experience=payload.experience,

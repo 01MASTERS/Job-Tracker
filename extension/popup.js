@@ -43,7 +43,7 @@ themeToggle.addEventListener("change", (e) => {
 const manualTriggerBtn = document.getElementById("manual-trigger-btn");
 if (manualTriggerBtn) {
   manualTriggerBtn.addEventListener("click", async () => {
-    manualTriggerBtn.textContent = "Triggering...";
+    manualTriggerBtn.textContent = "Scraping...";
     manualTriggerBtn.disabled = true;
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -51,7 +51,7 @@ if (manualTriggerBtn) {
         await chrome.tabs.sendMessage(tab.id, { type: "trigger_manual_extraction" });
       }
     } catch (e) {
-      console.warn("Failed to trigger extraction", e);
+      console.warn("Failed to Scrape extraction", e);
     }
     setTimeout(() => {
       manualTriggerBtn.textContent = "Add Job";
@@ -272,6 +272,7 @@ function renderRow(app, index) {
     <div class="edit-form" id="edit-${app.id}">
       <input type="text" placeholder="Company" value="${escapeHtml(app.company)}" data-field="company" />
       <input type="text" placeholder="Role" value="${escapeHtml(app.role)}" data-field="role" />
+      <input type="text" placeholder="URL" value="${escapeHtml(app.url || '')}" data-field="url" />
       <input type="text" placeholder="Location" value="${escapeHtml(app.location)}" data-field="location" />
       <input type="text" placeholder="Job Type" value="${escapeHtml(app.job_type)}" data-field="job_type" />
       <input type="text" placeholder="Salary" value="${escapeHtml(app.salary)}" data-field="salary" />
@@ -409,6 +410,7 @@ listEl.addEventListener("click", async (e) => {
     const form = document.getElementById(`edit-${id}`);
     const company = form.querySelector('[data-field="company"]').value.trim();
     const role = form.querySelector('[data-field="role"]').value.trim();
+    const url = form.querySelector('[data-field="url"]').value.trim();
     const location = form.querySelector('[data-field="location"]').value.trim();
     const job_type = form.querySelector('[data-field="job_type"]').value.trim();
     const salary = form.querySelector('[data-field="salary"]').value.trim();
@@ -418,7 +420,7 @@ listEl.addEventListener("click", async (e) => {
     await fetch(`${BACKEND_URL}/applications/${id}/edit`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ company, role, location, job_type, salary, experience, qualification, jd }),
+      body: JSON.stringify({ company, role, url, location, job_type, salary, experience, qualification, jd }),
     });
     fetchApplications();
   }

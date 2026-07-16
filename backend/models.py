@@ -23,6 +23,7 @@ class EmailSignalIn(BaseModel):
 class EditPayload(BaseModel):
     company: str | None = None
     role: str | None = None
+    url: str | None = None
     jd: str | None = None
     salary: str | None = None
     experience: str | None = None

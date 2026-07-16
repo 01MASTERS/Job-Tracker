@@ -222,9 +222,9 @@ body {
   transition: background 0.2s ease, color 0.2s ease, transform 0.15s var(--ease-out);
 }
 
-.add-job-btn::before {
+/* .add-job-btn::before {
   content: "+ ";
-}
+} */
 
 .add-job-btn:hover {
   background: var(--accent-color);

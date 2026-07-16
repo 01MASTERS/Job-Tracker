@@ -2,6 +2,7 @@ const BACKEND_URL = "http://localhost:8787";
 
 let cache = [];
 let currentTab = "review";
+let isFirstLoad = true;
 
 const listEl = document.getElementById("list");
 const emptyEl = document.getElementById("empty");
@@ -55,13 +56,22 @@ async function fetchApplications() {
     statusEl.className = "backend-status ok";
     subheadEl.textContent = "Live";
     
+    const reviewCount = cache.filter(a => a.status === "pending" && a.status !== "ignored").length;
     if (chrome.action && chrome.action.setBadgeText) {
-      const reviewCount = cache.filter(a => a.status === "pending" && a.status !== "ignored").length;
       if (reviewCount > 0) {
         chrome.action.setBadgeText({ text: "i" });
         chrome.action.setBadgeBackgroundColor({ color: "#f59e0b" });
       } else {
         chrome.action.setBadgeText({ text: "" });
+      }
+    }
+    
+    if (isFirstLoad) {
+      isFirstLoad = false;
+      if (reviewCount === 0) {
+        const trackedTabBtn = document.querySelector('[data-tab="confirmed"]');
+        if (trackedTabBtn) trackedTabBtn.click();
+        return; // the click will trigger render()
       }
     }
   } catch (err) {
@@ -82,6 +92,8 @@ function filteredRows() {
       matchesTab = a.status === "pending";
     } else if (currentTab === "confirmed") {
       matchesTab = a.status === "confirmed" || a.status === "edited" || a.status === "auto_confirmed";
+    } else if (currentTab === "rejected") {
+      matchesTab = a.status === "rejected";
     }
     if (!matchesTab) return false;
 
@@ -104,12 +116,27 @@ function tierLabel(tier) {
 function updateTabBadges() {
   const reviewCount = cache.filter(a => a.status === "pending" && a.status !== "ignored").length;
   const confirmedCount = cache.filter(a => a.status === "confirmed" || a.status === "edited" || a.status === "auto_confirmed").length;
+  const rejectedCount = cache.filter(a => a.status === "rejected").length;
   
   const badgeReview = document.getElementById("badge-review");
   const badgeConfirmed = document.getElementById("badge-confirmed");
+  const badgeRejected = document.getElementById("badge-rejected");
+  const tabRejected = document.getElementById("tab-rejected");
   
   if (badgeReview) badgeReview.textContent = reviewCount;
   if (badgeConfirmed) badgeConfirmed.textContent = confirmedCount;
+  if (badgeRejected) badgeRejected.textContent = rejectedCount;
+  
+  if (tabRejected) {
+    if (rejectedCount > 0) {
+      tabRejected.style.display = "inline-block";
+    } else {
+      tabRejected.style.display = "none";
+      if (currentTab === "rejected") {
+        document.querySelector('[data-tab="review"]').click();
+      }
+    }
+  }
 }
 
 function isToday(date) {
@@ -203,11 +230,18 @@ function renderRow(app, index) {
         <button class="confirm" data-action="confirm" data-id="${app.id}">Confirm</button>
         <button data-action="edit" data-id="${app.id}">Edit</button>
         <button class="ignore" data-action="ignore" data-id="${app.id}">Ignore</button>
+        <button class="reject icon-btn" data-action="reject" data-id="${app.id}" title="Reject">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>
+        </button>
         <button class="delete icon-btn" data-action="delete" data-id="${app.id}" title="Delete">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
         </button>
       ` : `
         <button data-action="edit" data-id="${app.id}" style="margin-left: auto; margin-right: 8px;">Edit</button>
+        ${app.status !== 'rejected' ? `
+        <button class="reject icon-btn" data-action="reject" data-id="${app.id}" title="Reject" style="margin-right: 8px;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>
+        </button>` : ''}
         <button class="delete icon-btn" data-action="delete" data-id="${app.id}" title="Delete">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
         </button>
@@ -253,10 +287,14 @@ function render() {
       emptyTitle.textContent = "Nothing waiting on you";
       if (searchQuery) emptyBody.textContent = "No applications match your search.";
       else emptyBody.textContent = "Detected applications will land here for a quick confirm, edit, or ignore.";
-    } else {
+    } else if (currentTab === "confirmed") {
       emptyTitle.textContent = "No tracked jobs";
       if (searchQuery) emptyBody.textContent = "No applications match your search.";
       else emptyBody.textContent = "Jobs you confirm or edit will appear here.";
+    } else if (currentTab === "rejected") {
+      emptyTitle.textContent = "No rejected jobs";
+      if (searchQuery) emptyBody.textContent = "No applications match your search.";
+      else emptyBody.textContent = "Applications you reject will appear here.";
     }
   }
 
@@ -338,6 +376,9 @@ listEl.addEventListener("click", async (e) => {
     fetchApplications();
   } else if (action === "ignore") {
     await fetch(`${BACKEND_URL}/applications/${id}/ignore`, { method: "POST" });
+    fetchApplications();
+  } else if (action === "reject") {
+    await fetch(`${BACKEND_URL}/applications/${id}/reject`, { method: "POST" });
     fetchApplications();
   } else if (action === "delete") {
     if (confirm("Are you sure you want to permanently delete this application?")) {

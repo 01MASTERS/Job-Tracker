@@ -65,7 +65,7 @@ def _resolve_application(company: str, role: str, ats_source: str | None, signal
 @app.post("/extract_page")
 def extract_page(request: ExtractPageRequest):
     import llm_extractor
-    company, role, source, jd, salary, experience, location, job_type, qualification, page_type = llm_extractor.extract(request.page_text)
+    company, role, source, jd, salary, experience, location, job_type, qualification = llm_extractor.extract(request.page_text)
     return {
         "company": company,
         "role": role,
@@ -75,8 +75,7 @@ def extract_page(request: ExtractPageRequest):
         "experience": experience,
         "location": location,
         "job_type": job_type,
-        "qualification": qualification,
-        "page_type": page_type
+        "qualification": qualification
     }
 
 
@@ -128,7 +127,7 @@ def receive_browser_signal(signal: BrowserSignal):
         if ext.get("qualification"): qualification = ext.get("qualification")
     elif signal.event_type in ("form_submit", "dom_confirmation", "manual_trigger") and signal.page_text:
         import llm_extractor
-        llm_company, llm_role, llm_source, llm_jd, llm_salary, llm_experience, llm_location, llm_job_type, llm_qualification, llm_page_type = llm_extractor.extract(signal.page_text)
+        llm_company, llm_role, llm_source, llm_jd, llm_salary, llm_experience, llm_location, llm_job_type, llm_qualification = llm_extractor.extract(signal.page_text)
         if llm_company:
             company = llm_company
         if llm_role:
@@ -214,6 +213,14 @@ def ignore_application(app_id: int):
     if not db.get_application(app_id):
         raise HTTPException(404, "Application not found")
     db.update_application_status(app_id, "ignored")
+    return {"ok": True}
+
+
+@app.post("/applications/{app_id}/reject")
+def reject_application(app_id: int):
+    if not db.get_application(app_id):
+        raise HTTPException(404, "Application not found")
+    db.update_application_status(app_id, "rejected")
     return {"ok": True}
 
 

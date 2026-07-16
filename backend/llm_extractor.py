@@ -22,7 +22,7 @@ You are an expert information extraction system for a Job Application Tracker.
 Your task is to extract structured information from the text of a webpage representing a job posting or a recently submitted job application.
 Return ONLY a valid JSON object with exactly the following keys:
 
-{
+{{
   "company": string | null,
   "role": string | null,
   "source": string | null,
@@ -32,7 +32,7 @@ Return ONLY a valid JSON object with exactly the following keys:
   "location": string | null,
   "job_type": string | null,
   "qualification": string | null
-}
+}}
 
 Extraction Rules:
 
@@ -120,9 +120,9 @@ Webpage Text:
 {text}
 """
 
-def extract(page_text: str) -> tuple[str | None, str | None, str | None, str | None, str | None, str | None, str | None, str | None, str | None, str | None]:
+def extract(page_text: str) -> tuple[str | None, str | None, str | None, str | None, str | None, str | None, str | None, str | None, str | None]:
     if not page_text or LLM_PROVIDER == "none":
-        return None, None, None, None, None, None, None, None, None, None
+        return None, None, None, None, None, None, None, None, None
         
     # Truncate text to avoid context window limits and timeouts for local LLMs
     page_text = page_text[:15000]
@@ -147,7 +147,7 @@ def extract(page_text: str) -> tuple[str | None, str | None, str | None, str | N
             data = json.loads(response.text)
             logger.info(f"--- LLM Response ---")
             logger.info(json.dumps(data))
-            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type"), data.get("qualification"), data.get("page_type")
+            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type"), data.get("qualification")
             
         elif LLM_PROVIDER == "ollama":
             res = requests.post(OLLAMA_URL, json={
@@ -160,7 +160,7 @@ def extract(page_text: str) -> tuple[str | None, str | None, str | None, str | N
             data = json.loads(res.json()["response"])
             logger.info(f"--- LLM Response ---")
             logger.info(json.dumps(data))
-            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type"), data.get("qualification"), data.get("page_type")
+            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type"), data.get("qualification")
             
         elif LLM_PROVIDER == "openai":
             headers = {"Content-Type": "application/json"}
@@ -175,12 +175,12 @@ def extract(page_text: str) -> tuple[str | None, str | None, str | None, str | N
             data = json.loads(res.json()["choices"][0]["message"]["content"])
             logger.info(f"--- LLM Response ---")
             logger.info(json.dumps(data))
-            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type"), data.get("qualification"), data.get("page_type")
+            return data.get("company"), data.get("role"), data.get("source"), data.get("jd"), data.get("salary"), data.get("experience"), data.get("location"), data.get("job_type"), data.get("qualification")
             
         else:
             logger.warning(f"Unknown LLM provider configured: {LLM_PROVIDER}")
-            return None, None, None, None, None, None, None, None, None, None
+            return None, None, None, None, None, None, None, None, None
             
     except Exception as e:
         logger.error(f"LLM extraction failed ({LLM_PROVIDER}): {e}")
-        return None, None, None, None, None, None, None, None, None, None
+        return None, None, None, None, None, None, None, None, None

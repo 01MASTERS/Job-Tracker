@@ -1,34 +1,48 @@
 /*
   Design notes:
   - Subject: a quiet, evidence-based utility tool, not a marketing surface.
-    So the palette stays low-key paper/ink, and the one bold move is the
+    So the palette stays low-key ink/slate, and the one bold move is the
     confidence meter bar on each row -- it's the signature element, since
-    the entire point of this tool is "how sure are we, and why".
-  /*
+    the entire point of this tool is "how sure are we, and why". The meter
+    is now a literal filled bar (was a flat dot) so the fill length itself
+    encodes confidence, not just a traffic-light color.
   Modern Dark Theme: Slate, Emerald, Indigo/Purple Gradient
 */
 
 :root {
   --bg-main: #0f172a;       /* Slate 900 */
   --bg-card: #1e293b;       /* Slate 800 */
+  --bg-card-hover: #24334a;
   --bg-input: #0f172a;
-  
+
   --text-main: #f8fafc;     /* Slate 50 */
   --text-soft: #94a3b8;     /* Slate 400 */
   --text-muted: #64748b;    /* Slate 500 */
-  
+
   --border-subtle: #334155; /* Slate 700 */
   --border-focus: #6366f1;  /* Indigo 500 */
-  
+
   --accent-gradient: linear-gradient(135deg, #6366f1, #8b5cf6);
   --accent-color: #6366f1;
   --accent-hover: #4f46e5;
-  
+
   --confirmed: #10b981;     /* Emerald 500 */
   --reasonable: #f59e0b;    /* Amber 500 */
   --low: #64748b;           /* Slate 500 */
   --danger: #ef4444;        /* Red 500 */
   --danger-hover: #dc2626;  /* Red 600 */
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Scrollbar customization */
@@ -51,16 +65,29 @@
   box-sizing: border-box;
 }
 
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+.toggle-container:focus-within .slider {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
 body {
   margin: 0;
   width: 380px;
   max-height: 560px;
   overflow-y: auto;
-  background: var(--bg-main);
+  overflow-x: hidden;
+  background:
+    radial-gradient(ellipse 420px 200px at 15% 0%, rgba(99, 102, 241, 0.10), transparent 60%),
+    radial-gradient(ellipse 320px 240px at 100% 10%, rgba(139, 92, 246, 0.07), transparent 65%),
+    var(--bg-main);
   color: var(--text-main);
   font-family: "Inter", "Segoe UI", -apple-system, sans-serif;
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .topbar {
@@ -92,6 +119,12 @@ body {
   justify-content: center;
   letter-spacing: 0.02em;
   box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  transition: transform 0.2s var(--ease-spring), box-shadow 0.2s ease;
+}
+
+.logo-container:hover .mark {
+  transform: translateY(-1px) scale(1.04);
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.4);
 }
 
 .heading h1 {
@@ -108,6 +141,8 @@ body {
 }
 
 .add-job-btn {
+  position: relative;
+  overflow: hidden;
   margin-left: auto;
   padding: 8px 14px;
   font-size: 12px;
@@ -117,7 +152,20 @@ body {
   border: none;
   background: var(--accent-color);
   color: #fff;
-  transition: all 0.2s ease;
+  transition: background 0.2s ease, transform 0.15s var(--ease-out), box-shadow 0.2s ease;
+}
+
+.add-job-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.25) 50%, transparent 80%);
+  transform: translateX(-100%);
+  transition: transform 0.5s var(--ease-out);
+}
+
+.add-job-btn:hover::before {
+  transform: translateX(100%);
 }
 
 .add-job-btn:hover {
@@ -126,7 +174,7 @@ body {
   box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
 }
 .add-job-btn:active {
-  transform: translateY(0);
+  transform: translateY(0) scale(0.98);
 }
 
 .tabs {
@@ -147,7 +195,7 @@ body {
   font-weight: 600;
   padding: 8px 4px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: color 0.2s ease, border-color 0.25s var(--ease-out);
   margin-bottom: -1px;
 }
 
@@ -171,7 +219,11 @@ body {
   font-size: 10px;
   margin-left: 6px;
   font-weight: 700;
-  transition: all 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s var(--ease-spring);
+}
+
+.tab-btn:hover .tab-badge {
+  transform: scale(1.08);
 }
 
 .tab-btn.active .tab-badge {
@@ -198,13 +250,14 @@ body {
   padding: 8px 10px;
   font-size: 12.5px;
   font-family: inherit;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s var(--ease-out);
 }
 
 .search-container input:focus {
   outline: none;
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+  transform: translateY(-0.5px);
 }
 
 .sticky-stats {
@@ -261,11 +314,22 @@ body {
   border-radius: 10px;
   padding: 14px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), border-color 0.2s ease, background 0.2s ease;
   opacity: 0;
   transform: translateY(10px);
-  animation: slideUpFade 0.4s forwards;
+  animation: slideUpFade 0.45s var(--ease-out) forwards;
+  animation-delay: calc(var(--row-index, 0) * 45ms);
 }
+
+/* Stagger fallback for markup that doesn't set --row-index inline:
+   first several cards in each list cascade in one after another. */
+.list .row:nth-child(1) { animation-delay: 0ms; }
+.list .row:nth-child(2) { animation-delay: 45ms; }
+.list .row:nth-child(3) { animation-delay: 90ms; }
+.list .row:nth-child(4) { animation-delay: 135ms; }
+.list .row:nth-child(5) { animation-delay: 180ms; }
+.list .row:nth-child(6) { animation-delay: 225ms; }
+.list .row:nth-child(n+7) { animation-delay: 260ms; }
 
 @keyframes slideUpFade {
   to {
@@ -276,8 +340,9 @@ body {
 
 .row:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
   border-color: rgba(255, 255, 255, 0.15);
+  background: var(--bg-card-hover);
 }
 
 .row-top {
@@ -316,16 +381,50 @@ body {
   padding: 4px;
 }
 
+/* Confidence meter: a filled bar rather than a status dot, so the fill
+   length itself communicates "how much we know", not just a color code. */
 .richness-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+  position: relative;
   display: inline-block;
+  width: 34px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  flex: 0 0 auto;
 }
 
-.richness-high { background: var(--confirmed); box-shadow: 0 0 6px rgba(16, 185, 129, 0.4); }
-.richness-medium { background: var(--reasonable); box-shadow: 0 0 6px rgba(245, 158, 11, 0.4); }
-.richness-low { background: var(--low); }
+.richness-dot::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  border-radius: 3px;
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: meterFill 0.5s var(--ease-out) forwards;
+  animation-delay: 0.15s;
+}
+
+@keyframes meterFill {
+  to { transform: scaleX(1); }
+}
+
+.richness-high::after {
+  width: 100%;
+  background: linear-gradient(90deg, #059669, var(--confirmed));
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
+}
+.richness-medium::after {
+  width: 62%;
+  background: linear-gradient(90deg, #b45309, var(--reasonable));
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.45);
+}
+.richness-low::after {
+  width: 28%;
+  background: var(--low);
+}
 
 .row-source {
   font-size: 11px;
@@ -349,11 +448,15 @@ body {
   font-weight: 500;
   cursor: pointer;
   color: var(--text-main);
-  transition: all 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s var(--ease-out);
 }
 
 .row-actions button:hover {
   background: rgba(255, 255, 255, 0.05);
+}
+
+.row-actions button:active {
+  transform: scale(0.97);
 }
 
 .row-actions button.confirm {
@@ -371,6 +474,15 @@ body {
 .row-actions button.ignore:hover {
   color: var(--text-soft);
   border-color: var(--text-muted);
+}
+
+.row-actions button.reject {
+  color: var(--text-muted);
+}
+.row-actions button.reject:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: rgba(239, 68, 68, 0.1);
 }
 
 .row-actions button.delete {
@@ -393,8 +505,8 @@ body {
 
 /* Animations for expanding details */
 @keyframes expandIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(-6px) scaleY(0.98); }
+  to { opacity: 1; transform: translateY(0) scaleY(1); }
 }
 
 .app-details {
@@ -412,7 +524,8 @@ body {
 
 .app-details.open {
   display: flex;
-  animation: expandIn 0.25s ease-out forwards;
+  transform-origin: top;
+  animation: expandIn 0.28s var(--ease-out) forwards;
 }
 
 .detail-item {
@@ -445,7 +558,8 @@ body {
 
 .edit-form.open {
   display: flex;
-  animation: expandIn 0.25s ease-out forwards;
+  transform-origin: top;
+  animation: expandIn 0.28s var(--ease-out) forwards;
 }
 
 .edit-form input,
@@ -493,18 +607,38 @@ body {
   cursor: pointer;
   background: var(--accent-gradient);
   color: #fff;
-  transition: opacity 0.2s, transform 0.1s;
+  transition: opacity 0.2s ease, transform 0.12s var(--ease-out), box-shadow 0.2s ease;
 }
 .edit-form .save-row button:hover {
-  opacity: 0.9;
+  opacity: 0.92;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
 }
 .edit-form .save-row button:active {
-  transform: translateY(1px);
+  transform: translateY(1px) scale(0.98);
 }
 
 .empty {
-  padding: 60px 24px;
+  padding: 56px 24px 60px;
   text-align: center;
+  animation: fadeInSoft 0.5s var(--ease-out) forwards;
+}
+
+@keyframes fadeInSoft {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.empty-icon {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 16px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  color: var(--accent-color);
 }
 
 .empty-title {
@@ -519,6 +653,8 @@ body {
   font-size: 12.5px;
   margin: 0;
   line-height: 1.5;
+  max-width: 260px;
+  margin-inline: auto;
 }
 
 .footer {
@@ -592,7 +728,7 @@ body {
   right: 0;
   bottom: 0;
   background-color: rgba(255, 255, 255, 0.1);
-  transition: .2s;
+  transition: background-color 0.2s var(--ease-out);
   border-radius: 16px;
 }
 
@@ -604,8 +740,9 @@ body {
   left: 2px;
   bottom: 2px;
   background-color: white;
-  transition: .2s;
+  transition: transform 0.2s var(--ease-spring);
   border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 input:checked + .slider {
@@ -626,10 +763,12 @@ input:checked + .slider:before {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  animation: expandIn 0.25s ease-out forwards;
+  transform-origin: top;
+  animation: expandIn 0.28s var(--ease-out) forwards;
 }
 
-.manual-add-form input {
+.manual-add-form input,
+.manual-add-form textarea {
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   color: var(--text-main);
@@ -638,17 +777,25 @@ input:checked + .slider:before {
   font-size: 12.5px;
   font-family: inherit;
   width: 100%;
+  box-sizing: border-box;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.manual-add-form input:focus {
+.manual-add-form input:focus,
+.manual-add-form textarea:focus {
   outline: none;
   border-color: var(--border-focus);
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
 }
 
-.manual-add-form input::placeholder {
+.manual-add-form input::placeholder,
+.manual-add-form textarea::placeholder {
   color: var(--text-muted);
+}
+
+.manual-add-form textarea {
+  resize: vertical;
+  min-height: 60px;
 }
 
 .manual-add-form button {
@@ -661,11 +808,15 @@ input:checked + .slider:before {
   font-weight: 500;
   cursor: pointer;
   color: var(--text-main);
-  transition: all 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.1s var(--ease-out);
 }
 
 .manual-add-form button:hover {
   background: rgba(255, 255, 255, 0.05);
+}
+
+.manual-add-form button:active {
+  transform: scale(0.98);
 }
 
 .manual-add-form button.confirm {

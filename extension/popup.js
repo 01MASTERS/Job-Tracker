@@ -9,22 +9,35 @@ const emptyEl = document.getElementById("empty");
 const countEl = document.getElementById("count");
 const subheadEl = document.getElementById("subhead");
 const statusEl = document.getElementById("backendStatus");
-const autoDetectToggle = document.getElementById("auto-detect-toggle");
 const searchInput = document.getElementById("search-input");
+const themeToggle = document.getElementById("theme-toggle");
+const themeStylesheet = document.getElementById("theme-stylesheet");
 
 let searchQuery = "";
 
-searchInput.addEventListener("input", (e) => {
-  searchQuery = e.target.value.toLowerCase();
-  render();
+if (searchInput) {
+  searchInput.addEventListener("input", (e) => {
+    searchQuery = e.target.value.toLowerCase();
+    render();
+  });
+}
+
+function applyTheme(theme) {
+  themeStylesheet.href = theme === "modern" ? "popup-modern.css" : "popup-blueprint.css";
+  if (themeToggle) {
+    themeToggle.checked = theme === "blueprint";
+  }
+}
+
+chrome.storage.local.get(["theme"], (res) => {
+  const currentTheme = res.theme || "blueprint"; // default to blueprint
+  applyTheme(currentTheme);
 });
 
-chrome.storage.local.get(["autoDetectEnabled"], (res) => {
-  autoDetectToggle.checked = res.autoDetectEnabled !== false; // default true
-});
-
-autoDetectToggle.addEventListener("change", (e) => {
-  chrome.storage.local.set({ autoDetectEnabled: e.target.checked });
+themeToggle.addEventListener("change", (e) => {
+  const newTheme = e.target.checked ? "blueprint" : "modern";
+  chrome.storage.local.set({ theme: newTheme });
+  applyTheme(newTheme);
 });
 
 const manualTriggerBtn = document.getElementById("manual-trigger-btn");

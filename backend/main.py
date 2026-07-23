@@ -17,10 +17,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 import db
-from models import BrowserSignal, EmailSignalIn, EditPayload, ExtractPageRequest, ManualApplicationPayload
-from ats_parsers import match_ats
-from email_parser import parse_email
-from confidence import Signal, combine_signals, score_to_tier, status_for_tier, TIER_IGNORE
+from models import BrowserSignal, EditPayload, ExtractPageRequest, ManualApplicationPayload
 
 app = FastAPI(title="Job Application Tracker - Phase 1")
 
@@ -40,22 +37,7 @@ def _startup():
     db.init_db()
 
 
-def _resolve_application(company: str, role: str, ats_source: str | None, signals: list[Signal], url: str | None = None, jd: str | None = None, salary: str | None = None, experience: str | None = None, location: str | None = None, job_type: str | None = None, qualification: str | None = None):
-    """Shared logic: score signals, check for a duplicate, and either merge
-    into an existing application or insert a new one."""
-    score = combine_signals(signals)
-    tier = score_to_tier(score)
-    status = status_for_tier(tier)
 
-    signal_dicts = [{"source": s.source, "weight": s.weight, "detail": s.detail} for s in signals]
-
-    if tier == TIER_IGNORE:
-        # Don't create/update an application row, but the raw signal is
-        # still preserved via signal_log (called by the route handlers).
-        return None, score, tier
-
-    app_id = db.insert_application(company, role, ats_source, score, tier, status, signal_dicts, url=url, jd=jd, salary=salary, experience=experience, location=location, job_type=job_type, qualification=qualification)
-    return app_id, score, tier
 
 @app.post("/extract_page")
 def extract_page(request: ExtractPageRequest):
@@ -76,30 +58,7 @@ def extract_page(request: ExtractPageRequest):
 
 @app.post("/signals/browser")
 def receive_browser_signal(signal: BrowserSignal):
-    ats_name, ats_weight = match_ats(signal.url, signal.dom_hints)
-
-    weight = 0.0
-    if signal.event_type == "form_submit":
-        weight = max(weight, 30)
-    if signal.event_type == "manual_trigger":
-        weight = max(weight, 85)
-    if signal.event_type == "dom_confirmation":
-        # This is a floor, not the primary source of truth: content.js only
-        # ever fires "dom_confirmation" after it has already matched a real
-        # confirmation phrase in the page text, and match_ats() below
-        # re-derives the actual evidence weight from that same phrase
-        # (55 for an unrecognized vendor, up to 60 for a named ATS with a
-        # matching URL). Kept in sync with GENERIC_ATS_WEIGHT so this floor
-        # never undercuts the real evidence strength.
-        weight = max(weight, 35)
-    if ats_weight:
-        weight = max(weight, ats_weight)
-
-    if weight == 0 and not ats_name:
-        # Nothing recognizable -- log raw and bail out without creating noise.
-        db.log_signal("browser_url", signal.model_dump(), None)
-        return {"application_id": None, "score": 0, "tier": "ignore"}
-
+    ats_name = None
     company = signal.company_guess
     role = signal.role_guess
     jd = None
@@ -116,60 +75,46 @@ def receive_browser_signal(signal: BrowserSignal):
         if ext.get("jd"): jd = ext.get("jd")
         if ext.get("salary"): salary = ext.get("salary")
         if ext.get("experience"): experience = ext.get("experience")
-        if ext.get("source") and not ats_name: ats_name = ext.get("source")
+        if ext.get("source"): ats_name = ext.get("source")
         if ext.get("location"): location = ext.get("location")
         if ext.get("job_type"): job_type = ext.get("job_type")
         if ext.get("qualification"): qualification = ext.get("qualification")
-    elif signal.event_type in ("form_submit", "dom_confirmation", "manual_trigger") and signal.page_text:
+    elif signal.page_text:
         import llm_extractor
         llm_company, llm_role, llm_source, llm_jd, llm_salary, llm_experience, llm_location, llm_job_type, llm_qualification = llm_extractor.extract(signal.page_text)
-        if llm_company:
-            company = llm_company
-        if llm_role:
-            role = llm_role
-        if llm_jd:
-            jd = llm_jd
-        if llm_salary:
-            salary = llm_salary
-        if llm_experience:
-            experience = llm_experience
-        if llm_source and not ats_name:
-            ats_name = llm_source
-        if llm_location:
-            location = llm_location
-        if llm_job_type:
-            job_type = llm_job_type
-        if llm_qualification:
-            qualification = llm_qualification
+        if llm_company: company = llm_company
+        if llm_role: role = llm_role
+        if llm_jd: jd = llm_jd
+        if llm_salary: salary = llm_salary
+        if llm_experience: experience = llm_experience
+        if llm_source: ats_name = llm_source
+        if llm_location: location = llm_location
+        if llm_job_type: job_type = llm_job_type
+        if llm_qualification: qualification = llm_qualification
 
     company = company or "Unknown Company"
     role = role or "Unknown Role"
+    ats_name = ats_name or "Unknown"
 
-    sig = Signal(source="ats_dom" if ats_name else "browser_url", weight=weight,
-                 detail={"url": signal.url, "ats": ats_name, "event_type": signal.event_type})
+    if company == "Unknown Company" and role == "Unknown Role":
+        return {"ok": False, "reason": "Failed to extract any meaningful job details"}
 
-    app_id, score, tier = _resolve_application(company, role, ats_name, [sig], url=signal.url, jd=jd, salary=salary, experience=experience, location=location, job_type=job_type, qualification=qualification)
-    db.log_signal("browser_url", signal.model_dump(), app_id)
-    return {"application_id": app_id, "score": score, "tier": tier}
+    app_id = db.insert_application(
+        company=company,
+        role=role,
+        ats_source=ats_name,
+        url=signal.url,
+        jd=jd,
+        salary=salary,
+        experience=experience,
+        location=location,
+        job_type=job_type,
+        qualification=qualification
+    )
+    return {"application_id": app_id, "score": 100.0, "tier": "confirmed"}
 
 
-@app.post("/signals/email")
-def receive_email_signal(payload: EmailSignalIn):
-    parsed = parse_email(payload.subject, payload.sender, payload.body)
 
-    if not parsed.matched:
-        db.log_signal("email", payload.model_dump(), None)
-        return {"application_id": None, "score": 0, "tier": "ignore"}
-
-    company = parsed.company or "Unknown Company"
-    role = parsed.role or "Unknown Role"
-
-    sig = Signal(source="email", weight=parsed.weight,
-                 detail={"subject": payload.subject, "sender": payload.sender})
-
-    app_id, score, tier = _resolve_application(company, role, None, [sig])
-    db.log_signal("email", payload.model_dump(), app_id)
-    return {"application_id": app_id, "score": score, "tier": tier}
 
 
 @app.get("/applications")
@@ -199,7 +144,8 @@ def edit_application(app_id: int, payload: EditPayload):
         experience=payload.experience,
         location=payload.location,
         job_type=payload.job_type,
-        qualification=payload.qualification
+        qualification=payload.qualification,
+        ats_source=payload.ats_source
     )
     return {"ok": True}
 
@@ -208,7 +154,7 @@ def edit_application(app_id: int, payload: EditPayload):
 def ignore_application(app_id: int):
     if not db.get_application(app_id):
         raise HTTPException(404, "Application not found")
-    db.update_application_status(app_id, "ignored")
+    db.delete_application(app_id)
     return {"ok": True}
 
 
@@ -230,22 +176,18 @@ def delete_application_route(app_id: int):
 
 @app.post("/applications/manual")
 def create_manual_application(payload: ManualApplicationPayload):
-    # Manually created apps start out as 'confirmed'
     app_id = db.insert_application(
         company=payload.company,
         role=payload.role,
         ats_source="manual",
-        score=100.0,
-        tier="confirmed",
-        status="confirmed",
-        signals=[{"source": "manual", "weight": 100.0, "detail": {"url": payload.url}}],
         url=payload.url,
         location=payload.location,
         job_type=payload.job_type,
         salary=payload.salary,
         experience=payload.experience,
         qualification=payload.qualification,
-        jd=payload.jd
+        jd=payload.jd,
+        status="confirmed"
     )
     return {"ok": True, "application_id": app_id}
 

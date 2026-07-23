@@ -10,6 +10,7 @@ const countEl = document.getElementById("count");
 const subheadEl = document.getElementById("subhead");
 const statusEl = document.getElementById("backendStatus");
 const searchInput = document.getElementById("search-input");
+const sourceFilter = document.getElementById("source-filter");
 const themeToggle = document.getElementById("theme-toggle");
 const themeStylesheet = document.getElementById("theme-stylesheet");
 
@@ -18,6 +19,12 @@ let searchQuery = "";
 if (searchInput) {
   searchInput.addEventListener("input", (e) => {
     searchQuery = e.target.value.toLowerCase();
+    render();
+  });
+}
+
+if (sourceFilter) {
+  sourceFilter.addEventListener("change", () => {
     render();
   });
 }
@@ -48,7 +55,7 @@ if (manualTriggerBtn) {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (tab && tab.id) {
-        await chrome.tabs.sendMessage(tab.id, { type: "trigger_manual_extraction" });
+        await chrome.tabs.sendMessage(tab.id, { type: "trigger_manual_extraction" }, { frameId: 0 });
       }
     } catch (e) {
       console.warn("Failed to Scrape extraction", e);
@@ -59,6 +66,45 @@ if (manualTriggerBtn) {
       fetchApplications();
     }, 1500);
   });
+}
+
+function getSourceText(app) {
+  let sourceText = "unknown";
+  try {
+    const parsedSignals = JSON.parse(app.signals_json);
+    const isEmail = parsedSignals.some(s => s.source === "email");
+    if (app.ats_source) {
+      sourceText = app.ats_source;
+    } else if (isEmail) {
+      sourceText = "Email";
+    } else {
+      sourceText = "Browser Extension";
+    }
+  } catch (_) {}
+  return sourceText;
+}
+
+function updateSourceFilter() {
+  const filter = document.getElementById("source-filter");
+  if (!filter) return;
+  const currentValue = filter.value;
+  const sources = new Set();
+  
+  cache.forEach(app => {
+    sources.add(getSourceText(app));
+  });
+  
+  filter.innerHTML = '<option value="">All Sources</option>';
+  Array.from(sources).sort().forEach(src => {
+    const opt = document.createElement("option");
+    opt.value = src;
+    opt.textContent = src;
+    filter.appendChild(opt);
+  });
+  
+  if (sources.has(currentValue)) {
+    filter.value = currentValue;
+  }
 }
 
 async function fetchApplications() {
@@ -79,6 +125,8 @@ async function fetchApplications() {
       }
     }
     
+    updateSourceFilter();
+    
     if (isFirstLoad) {
       isFirstLoad = false;
       if (reviewCount === 0) {
@@ -97,6 +145,7 @@ async function fetchApplications() {
 }
 
 function filteredRows() {
+  const sourceFilterValue = document.getElementById("source-filter")?.value;
   return cache.filter((a) => {
     if (a.status === "ignored") return false;
     
@@ -109,6 +158,10 @@ function filteredRows() {
       matchesTab = a.status === "rejected";
     }
     if (!matchesTab) return false;
+
+    if (sourceFilterValue) {
+      if (getSourceText(a) !== sourceFilterValue) return false;
+    }
 
     if (searchQuery) {
       const co = (a.company || "").toLowerCase();
@@ -184,24 +237,13 @@ function renderRow(app, index) {
   row.className = `row`;
   row.style.animationDelay = `${index * 0.05}s`;
 
-  let sourceText = "unknown";
-  try {
-    const parsedSignals = JSON.parse(app.signals_json);
-    const isEmail = parsedSignals.some(s => s.source === "email");
-    if (app.ats_source) {
-      sourceText = app.ats_source;
-    } else if (isEmail) {
-      sourceText = "Email";
-    } else {
-      sourceText = "Browser Extension";
-    }
-  } catch (_) {}
+  let sourceText = getSourceText(app);
 
   const weights = {
-    jd: 3,
+    jd: 4,
     qualification: 3,
     experience: 3,
-    salary: 2,
+    salary: 3,
     location: 1,
     job_type: 1,
     company: 1,
@@ -217,10 +259,13 @@ function renderRow(app, index) {
   
   let richnessClass = "richness-low";
   let richnessText = "Low detail";
-  if (score >= 10) {
+  if (score >= 17) {
+    richnessClass = "richness-max";
+    richnessText = "Perfect detail";
+  } else if (score >= 12) {
     richnessClass = "richness-high";
     richnessText = "High detail";
-  } else if (score >= 5) {
+  } else if (score >= 6) {
     richnessClass = "richness-medium";
     richnessText = "Med detail";
   }
@@ -272,6 +317,7 @@ function renderRow(app, index) {
     <div class="edit-form" id="edit-${app.id}">
       <input type="text" placeholder="Company" value="${escapeHtml(app.company)}" data-field="company" />
       <input type="text" placeholder="Role" value="${escapeHtml(app.role)}" data-field="role" />
+      <input type="text" placeholder="Via (e.g. LinkedIn)" value="${escapeHtml(sourceText === 'unknown' ? '' : sourceText)}" data-field="ats_source" />
       <input type="text" placeholder="URL" value="${escapeHtml(app.url || '')}" data-field="url" />
       <input type="text" placeholder="Location" value="${escapeHtml(app.location)}" data-field="location" />
       <input type="text" placeholder="Job Type" value="${escapeHtml(app.job_type)}" data-field="job_type" />
@@ -410,6 +456,7 @@ listEl.addEventListener("click", async (e) => {
     const form = document.getElementById(`edit-${id}`);
     const company = form.querySelector('[data-field="company"]').value.trim();
     const role = form.querySelector('[data-field="role"]').value.trim();
+    const ats_source = form.querySelector('[data-field="ats_source"]').value.trim();
     const url = form.querySelector('[data-field="url"]').value.trim();
     const location = form.querySelector('[data-field="location"]').value.trim();
     const job_type = form.querySelector('[data-field="job_type"]').value.trim();
@@ -420,7 +467,7 @@ listEl.addEventListener("click", async (e) => {
     await fetch(`${BACKEND_URL}/applications/${id}/edit`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ company, role, url, location, job_type, salary, experience, qualification, jd }),
+      body: JSON.stringify({ company, role, ats_source, url, location, job_type, salary, experience, qualification, jd }),
     });
     fetchApplications();
   }

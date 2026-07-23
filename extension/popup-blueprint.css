@@ -533,13 +533,18 @@ body {
   to { transform: scaleX(1); }
 }
 
-.richness-high::after {
+.richness-max::after {
   width: 100%;
+  background: #a855f7;
+  box-shadow: 0 0 6px rgba(168, 85, 247, 0.6);
+}
+.richness-high::after {
+  width: 75%;
   background: var(--confirmed);
   box-shadow: 0 0 6px rgba(79, 209, 197, 0.55);
 }
 .richness-medium::after {
-  width: 60%;
+  width: 50%;
   background: var(--reasonable);
   box-shadow: 0 0 6px rgba(255, 177, 0, 0.5);
 }
@@ -548,6 +553,7 @@ body {
   background: var(--low);
 }
 
+.richness-max::before,
 .richness-high::before,
 .richness-medium::before,
 .richness-low::before {
@@ -559,6 +565,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.04em;
 }
+.richness-max::before { content: "MAX"; color: #a855f7; }
 .richness-high::before { content: "HI"; color: var(--confirmed); }
 .richness-medium::before { content: "MED"; color: var(--reasonable); }
 .richness-low::before { content: "LOW"; color: var(--text-muted); }

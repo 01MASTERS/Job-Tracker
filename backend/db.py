@@ -60,27 +60,10 @@ def init_db():
         except sqlite3.OperationalError:
             pass
         
-        conn.execute("""
-        CREATE TABLE IF NOT EXISTS signal_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            source TEXT NOT NULL,               -- email | browser_url | browser_form | ats_dom
-            raw_payload TEXT NOT NULL,
-            application_id INTEGER,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (application_id) REFERENCES applications(id)
-        )
-        """)
 
 
-def log_signal(source: str, raw_payload: dict, application_id: int | None):
-    with get_conn() as conn:
-        conn.execute(
-            "INSERT INTO signal_log (source, raw_payload, application_id, created_at) VALUES (?, ?, ?, ?)",
-            (source, json.dumps(raw_payload), application_id, _now()),
-        )
 
-
-def insert_application(company, role, ats_source, score, tier, status, signals, url=None, jd=None, salary=None, experience=None, location=None, job_type=None, qualification=None):
+def insert_application(company, role, ats_source, url=None, jd=None, salary=None, experience=None, location=None, job_type=None, qualification=None, status="pending"):
     now = _now()
     with get_conn() as conn:
         cur = conn.execute(
@@ -88,7 +71,7 @@ def insert_application(company, role, ats_source, score, tier, status, signals, 
                (company, role, url, ats_source, confidence_score, confidence_tier, status,
                 signals_json, jd, salary, experience, location, job_type, qualification, first_detected_at, last_updated_at)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (company, role, url, ats_source, score, tier, status, json.dumps(signals), jd, salary, experience, location, job_type, qualification, now, now),
+            (company, role, url, ats_source, 100.0, "confirmed", status, "[]", jd, salary, experience, location, job_type, qualification, now, now),
         )
         return cur.lastrowid
 
@@ -108,10 +91,10 @@ def get_application(app_id: int):
         return dict(row) if row else None
 
 
-def update_application_status(app_id: int, status: str, company: str | None = None, role: str | None = None, url: str | None = None, jd: str | None = None, salary: str | None = None, experience: str | None = None, location: str | None = None, job_type: str | None = None, qualification: str | None = None):
+def update_application_status(app_id: int, status: str, company: str | None = None, role: str | None = None, url: str | None = None, jd: str | None = None, salary: str | None = None, experience: str | None = None, location: str | None = None, job_type: str | None = None, qualification: str | None = None, ats_source: str | None = None):
     with get_conn() as conn:
-        if company or role or url or jd or salary or experience or location or job_type or qualification:
-            existing = conn.execute("SELECT company, role, url, jd, salary, experience, location, job_type, qualification FROM applications WHERE id=?", (app_id,)).fetchone()
+        if company or role or url or jd or salary or experience or location or job_type or qualification or (ats_source is not None):
+            existing = conn.execute("SELECT company, role, url, jd, salary, experience, location, job_type, qualification, ats_source FROM applications WHERE id=?", (app_id,)).fetchone()
             company = company or existing["company"]
             role = role or existing["role"]
             url = url if url is not None else existing["url"]
@@ -120,10 +103,11 @@ def update_application_status(app_id: int, status: str, company: str | None = No
             experience = experience if experience is not None else existing["experience"]
             location = location if location is not None else existing["location"]
             job_type = job_type if job_type is not None else existing["job_type"]
-            qualification = qualification if qualification is not None else existing.get("qualification")
+            qualification = qualification if qualification is not None else existing["qualification"]
+            ats_source_val = ats_source if ats_source is not None else existing["ats_source"]
             conn.execute(
-                "UPDATE applications SET status=?, company=?, role=?, url=?, jd=?, salary=?, experience=?, location=?, job_type=?, qualification=?, last_updated_at=? WHERE id=?",
-                (status, company, role, url, jd, salary, experience, location, job_type, qualification, _now(), app_id),
+                "UPDATE applications SET status=?, company=?, role=?, url=?, jd=?, salary=?, experience=?, location=?, job_type=?, qualification=?, ats_source=?, last_updated_at=? WHERE id=?",
+                (status, company, role, url, jd, salary, experience, location, job_type, qualification, ats_source_val, _now(), app_id),
             )
         else:
             conn.execute(
@@ -133,5 +117,8 @@ def update_application_status(app_id: int, status: str, company: str | None = No
 
 def delete_application(app_id: int):
     with get_conn() as conn:
-        conn.execute("DELETE FROM signal_log WHERE application_id=?", (app_id,))
+        try:
+            conn.execute("DELETE FROM signal_log WHERE application_id=?", (app_id,))
+        except sqlite3.OperationalError:
+            pass
         conn.execute("DELETE FROM applications WHERE id=?", (app_id,))

@@ -39,13 +39,17 @@
   </div>
   
   <div class="controls-bar">
-    <div class="search-container">
-      <input type="text" id="search-input" placeholder="Search role or company..." />
+    <div class="search-container" style="display: flex; gap: 8px;">
+      <input type="text" id="search-input" placeholder="Search role or company..." style="flex: 1;" />
+      <select id="source-filter" class="source-filter" style="width: 130px; background: var(--bg-input, #fff); border: 1px solid var(--border-subtle, #ccc); color: var(--text-main, #000); border-radius: 3px; font-family: inherit; font-size: 12px; padding: 4px 8px; outline: none;">
+        <option value="">All Sources</option>
+      </select>
     </div>
   </div>
 
-  <div class="sticky-stats">
-    Filled: <span id="stat-today">0</span> today, <span id="stat-yesterday">0</span> yesterday
+  <div class="sticky-stats" style="display: flex; justify-content: space-between; align-items: center;">
+    <span>Filled: <span id="stat-today">0</span> today, <span id="stat-yesterday">0</span> yesterday</span>
+    <span id="count" style="font-weight: 600; color: var(--text-main);">0 items</span>
   </div>
 
   <div id="manual-add-section" style="display: none; padding: 0 16px 12px 16px;">
@@ -82,9 +86,6 @@
     <p class="empty-body">Detected applications will land here for a quick confirm, edit, or ignore.</p>
   </div>
 
-  <footer class="footer">
-    <span id="count">0 items</span>
-  </footer>
 
   <script src="popup.js"></script>
 </body>

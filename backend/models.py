@@ -14,10 +14,7 @@ class ExtractPageRequest(BaseModel):
     page_text: str
 
 
-class EmailSignalIn(BaseModel):
-    subject: str
-    sender: str
-    body: str
+
 
 
 class EditPayload(BaseModel):
@@ -30,6 +27,7 @@ class EditPayload(BaseModel):
     location: str | None = None
     job_type: str | None = None
     qualification: str | None = None
+    ats_source: str | None = None
 
 
 class ApplicationOut(BaseModel):

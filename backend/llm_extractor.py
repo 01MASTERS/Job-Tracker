@@ -45,15 +45,37 @@ Extraction Rules:
 3. source
 - Extract the application platform or ATS if identifiable.
 Examples:
-- LinkedIn
+- LinkedIn (Easy Apply)
+- Company Careers Page
+- Unstop
 - Workday
 - Greenhouse
 - Lever
 - Ashby
 - SmartRecruiters
-- Indeed
-- Wellfound
-- Company Careers Page
+- iCIMS
+- Jobvite
+- SAP SuccessFactors
+- Oracle HCM
+- BambooHR
+- Teamtailor
+- Recruitee
+- Personio
+- Breezy HR
+- JazzHR
+- Rippling
+- Pinpoint
+- Comeet
+- Fountain
+- Avature
+- UKG Pro Recruiting
+- Dayforce
+- Eightfold AI
+- Gem
+- Paradox
+- Zoho Recruit
+- Keka
+- Other / Unknown
 
 4. jd
 - Summarize the primary responsibilities into 2–5 concise sentences.

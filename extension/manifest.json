@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Job Application Tracker (Phase 1)",
+  "name": "Job Tracker",
   "version": "0.2.0",
   "description": "Detects job application submissions across ATS platforms and email, with a confidence-scored review queue.",
   "permissions": ["webNavigation", "storage", "activeTab", "scripting", "alarms"],

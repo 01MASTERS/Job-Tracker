@@ -1,3 +1,4 @@
+# pyrefly: ignore [missing-import]
 from pydantic import BaseModel
 
 
@@ -59,3 +60,4 @@ class ManualApplicationPayload(BaseModel):
     experience: str | None = None
     qualification: str | None = None
     jd: str | None = None
+    ats_source: str | None = None

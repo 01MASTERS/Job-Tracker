@@ -9,6 +9,37 @@ const emptyEl = document.getElementById("empty");
 const countEl = document.getElementById("count");
 const subheadEl = document.getElementById("subhead");
 const statusEl = document.getElementById("backendStatus");
+const modalEl = document.getElementById("custom-confirm-modal");
+const modalMsgEl = document.getElementById("custom-confirm-msg");
+const modalOkBtn = document.getElementById("custom-confirm-ok");
+const modalCancelBtn = document.getElementById("custom-confirm-cancel");
+
+function showConfirmDialog(message, onConfirm) {
+  if (!modalEl || !modalMsgEl || !modalOkBtn || !modalCancelBtn) {
+    if (confirm(message)) onConfirm();
+    return;
+  }
+  modalMsgEl.textContent = message;
+  modalEl.style.display = "flex";
+
+  const handleOk = async () => {
+    cleanup();
+    await onConfirm();
+  };
+
+  const handleCancel = () => {
+    cleanup();
+  };
+
+  function cleanup() {
+    modalEl.style.display = "none";
+    modalOkBtn.removeEventListener("click", handleOk);
+    modalCancelBtn.removeEventListener("click", handleCancel);
+  }
+
+  modalOkBtn.addEventListener("click", handleOk);
+  modalCancelBtn.addEventListener("click", handleCancel);
+}
 const searchInput = document.getElementById("search-input");
 const sourceFilter = document.getElementById("source-filter");
 const themeToggle = document.getElementById("theme-toggle");
@@ -25,27 +56,23 @@ if (searchInput) {
 
 if (sourceFilter) {
   sourceFilter.addEventListener("change", () => {
+    sourceFilter.blur();
     render();
   });
 }
 
-function applyTheme(theme) {
-  themeStylesheet.href = theme === "modern" ? "popup-modern.css" : "popup-blueprint.css";
-  if (themeToggle) {
-    themeToggle.checked = theme === "blueprint";
+// Automatically clear select dropdown focus/hover highlight when clicking anywhere else
+window.addEventListener("pointerdown", (e) => {
+  if (sourceFilter && e.target !== sourceFilter && !sourceFilter.contains(e.target)) {
+    sourceFilter.blur();
   }
+});
+
+function applyTheme() {
+  themeStylesheet.href = "popup-blueprint.css";
 }
 
-chrome.storage.local.get(["theme"], (res) => {
-  const currentTheme = res.theme || "blueprint"; // default to blueprint
-  applyTheme(currentTheme);
-});
-
-themeToggle.addEventListener("change", (e) => {
-  const newTheme = e.target.checked ? "blueprint" : "modern";
-  chrome.storage.local.set({ theme: newTheme });
-  applyTheme(newTheme);
-});
+applyTheme();
 
 const manualTriggerBtn = document.getElementById("manual-trigger-btn");
 if (manualTriggerBtn) {
@@ -55,13 +82,31 @@ if (manualTriggerBtn) {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (tab && tab.id) {
-        await chrome.tabs.sendMessage(tab.id, { type: "trigger_manual_extraction" }, { frameId: 0 });
+        const results = await chrome.scripting.executeScript({
+          target: { tabId: tab.id, allFrames: true },
+          func: () => document.body?.innerText || ""
+        });
+        
+        const combinedText = results
+          .map(r => r.result)
+          .filter(text => text && text.trim().length > 0)
+          .join("\n\n--- FRAME BOUNDARY ---\n\n");
+
+        await chrome.runtime.sendMessage({
+          type: "job_tracker_signal",
+          url: tab.url,
+          event_type: "manual_trigger",
+          dom_hints: [],
+          company_guess: null,
+          role_guess: null,
+          page_text: combinedText || null
+        });
       }
     } catch (e) {
       console.warn("Failed to Scrape extraction", e);
     }
     setTimeout(() => {
-      manualTriggerBtn.textContent = "Add Job";
+      manualTriggerBtn.textContent = "Scrape";
       manualTriggerBtn.disabled = false;
       fetchApplications();
     }, 1500);
@@ -69,19 +114,23 @@ if (manualTriggerBtn) {
 }
 
 function getSourceText(app) {
-  let sourceText = "unknown";
+  if (app.ats_source && app.ats_source.trim()) {
+    const s = app.ats_source.trim();
+    const s_lower = s.lower ? s.lower() : s.toLowerCase();
+    if (s_lower === "unknown" || s_lower === "none" || s_lower === "other") {
+      return "Other / Unknown";
+    }
+    if (s_lower.includes("manual")) return "Manual Entry";
+    if (s_lower.includes("career") || s_lower.includes("site") || s_lower.includes("direct")) return "Career Page";
+    return s;
+  }
   try {
-    const parsedSignals = JSON.parse(app.signals_json);
-    const isEmail = parsedSignals.some(s => s.source === "email");
-    if (app.ats_source) {
-      sourceText = app.ats_source;
-    } else if (isEmail) {
-      sourceText = "Email";
-    } else {
-      sourceText = "Browser Extension";
+    const parsedSignals = JSON.parse(app.signals_json || "[]");
+    if (parsedSignals.some(s => s.source === "email")) {
+      return "Email";
     }
   } catch (_) {}
-  return sourceText;
+  return "Other / Unknown";
 }
 
 function updateSourceFilter() {
@@ -441,10 +490,12 @@ listEl.addEventListener("click", async (e) => {
     await fetch(`${BACKEND_URL}/applications/${id}/reject`, { method: "POST" });
     fetchApplications();
   } else if (action === "delete") {
-    if (confirm("Are you sure you want to permanently delete this application?")) {
+    const app = cache.find(a => String(a.id) === String(id));
+    const label = app ? `"${app.role} at ${app.company}"` : "this application";
+    showConfirmDialog(`Are you sure you want to delete ${label}?`, async () => {
       await fetch(`${BACKEND_URL}/applications/${id}`, { method: "DELETE" });
       fetchApplications();
-    }
+    });
   } else if (action === "edit") {
     const editEl = document.getElementById(`edit-${id}`);
     const isOpening = !editEl.classList.contains("open");
@@ -476,16 +527,12 @@ listEl.addEventListener("click", async (e) => {
 fetchApplications();
 
 // Tab switching logic
-document.querySelectorAll(".tab-btn").forEach(btn => {
+document.querySelectorAll(".tabs .tab-btn").forEach(btn => {
   btn.addEventListener("click", (e) => {
-    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tabs .tab-btn").forEach(b => b.classList.remove("active"));
     const targetBtn = e.currentTarget;
     targetBtn.classList.add("active");
     currentTab = targetBtn.dataset.tab;
-    const manualAddSection = document.getElementById("manual-add-section");
-    if (manualAddSection) {
-      manualAddSection.style.display = currentTab === "confirmed" ? "block" : "none";
-    }
     render();
   });
 });
@@ -502,26 +549,70 @@ if (showManualAddBtn) {
   });
 }
 
-if (manualCancelBtn) {
-  manualCancelBtn.addEventListener("click", () => {
-    manualAddForm.style.display = "none";
-    showManualAddBtn.style.display = "block";
-    document.getElementById("manual-company").value = "";
-    document.getElementById("manual-role").value = "";
-    document.getElementById("manual-url").value = "";
-    document.getElementById("manual-location").value = "";
-    document.getElementById("manual-job_type").value = "";
-    document.getElementById("manual-salary").value = "";
-    document.getElementById("manual-experience").value = "";
-    document.getElementById("manual-qualification").value = "";
-    document.getElementById("manual-jd").value = "";
+// Job++ Sub-Option Tabs (Form Fill vs AI Text Extract)
+const jobplusTabForm = document.getElementById("jobplus-tab-form");
+const jobplusTabAi = document.getElementById("jobplus-tab-ai");
+const jobplusFormMode = document.getElementById("jobplus-form-mode");
+const jobplusAiMode = document.getElementById("jobplus-ai-mode");
+const manualAiExtractBtn = document.getElementById("manual-ai-extract-btn");
+const manualAiCancelBtn = document.getElementById("manual-ai-cancel-btn");
+const manualAiText = document.getElementById("manual-ai-text");
+const manualAiStatus = document.getElementById("manual-ai-status");
+
+if (jobplusTabForm && jobplusTabAi) {
+  jobplusTabForm.addEventListener("click", () => {
+    jobplusTabForm.classList.add("active");
+    jobplusTabAi.classList.remove("active");
+    jobplusFormMode.style.display = "flex";
+    jobplusAiMode.style.display = "none";
   });
+
+  jobplusTabAi.addEventListener("click", () => {
+    jobplusTabAi.classList.add("active");
+    jobplusTabForm.classList.remove("active");
+    jobplusAiMode.style.display = "flex";
+    jobplusFormMode.style.display = "none";
+  });
+}
+
+function resetManualAdd() {
+  manualAddForm.style.display = "none";
+  showManualAddBtn.style.display = "block";
+  document.getElementById("manual-company").value = "";
+  document.getElementById("manual-role").value = "";
+  document.getElementById("manual-via").value = "";
+  document.getElementById("manual-url").value = "";
+  document.getElementById("manual-location").value = "";
+  document.getElementById("manual-job_type").value = "";
+  document.getElementById("manual-salary").value = "";
+  document.getElementById("manual-experience").value = "";
+  document.getElementById("manual-qualification").value = "";
+  document.getElementById("manual-jd").value = "";
+  if (manualAiText) manualAiText.value = "";
+  if (manualAiStatus) manualAiStatus.textContent = "";
+
+  // Switch back to "Tracked" tab default
+  const trackedTabBtn = document.querySelector('.tabs [data-tab="confirmed"]');
+  if (trackedTabBtn) {
+    document.querySelectorAll(".tabs .tab-btn").forEach(b => b.classList.remove("active"));
+    trackedTabBtn.classList.add("active");
+    currentTab = "confirmed";
+  }
+  render();
+}
+
+if (manualCancelBtn) {
+  manualCancelBtn.addEventListener("click", resetManualAdd);
+}
+if (manualAiCancelBtn) {
+  manualAiCancelBtn.addEventListener("click", resetManualAdd);
 }
 
 if (manualSaveBtn) {
   manualSaveBtn.addEventListener("click", async () => {
     const company = document.getElementById("manual-company").value.trim();
     const role = document.getElementById("manual-role").value.trim();
+    const ats_source = document.getElementById("manual-via").value.trim();
     const url = document.getElementById("manual-url").value.trim();
     const location = document.getElementById("manual-location").value.trim();
     const job_type = document.getElementById("manual-job_type").value.trim();
@@ -542,38 +633,74 @@ if (manualSaveBtn) {
       await fetch(`${BACKEND_URL}/applications/manual`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          company, 
-          role, 
-          url: url || null,
-          location: location || null,
-          job_type: job_type || null,
-          salary: salary || null,
-          experience: experience || null,
-          qualification: qualification || null,
-          jd: jd || null
-        }),
+        body: JSON.stringify({ company, role, ats_source, url, location, job_type, salary, experience, qualification, jd }),
       });
-      
-      manualAddForm.style.display = "none";
-      showManualAddBtn.style.display = "block";
-      document.getElementById("manual-company").value = "";
-      document.getElementById("manual-role").value = "";
-      document.getElementById("manual-url").value = "";
-      document.getElementById("manual-location").value = "";
-      document.getElementById("manual-job_type").value = "";
-      document.getElementById("manual-salary").value = "";
-      document.getElementById("manual-experience").value = "";
-      document.getElementById("manual-qualification").value = "";
-      document.getElementById("manual-jd").value = "";
-      
+      resetManualAdd();
       fetchApplications();
-    } catch (e) {
-      console.warn("Failed to manually add application", e);
+    } catch (err) {
       alert("Failed to save application.");
     } finally {
       manualSaveBtn.textContent = "Save";
       manualSaveBtn.disabled = false;
+    }
+  });
+}
+
+if (manualAiExtractBtn) {
+  manualAiExtractBtn.addEventListener("click", async () => {
+    const text = manualAiText.value.trim();
+    if (!text) {
+      manualAiStatus.textContent = "Please paste text first.";
+      manualAiStatus.style.color = "#ef4444";
+      return;
+    }
+
+    manualAiExtractBtn.textContent = "Extracting via AI...";
+    manualAiExtractBtn.disabled = true;
+
+    let modelName = "AI Model";
+    try {
+      const infoRes = await fetch(`${BACKEND_URL}/llm_info`);
+      if (infoRes.ok) {
+        const info = await infoRes.json();
+        if (info.model && info.model !== "None (Disabled)") {
+          modelName = info.model;
+        }
+      }
+    } catch (_) {}
+
+    manualAiStatus.textContent = `Processing text with ${modelName}...`;
+    manualAiStatus.style.color = "#3b82f6";
+
+    try {
+      const res = await fetch(`${BACKEND_URL}/signals/browser`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: "",
+          event_type: "manual_text_extraction",
+          page_text: text
+        }),
+      });
+
+      const data = await res.json();
+      if (data.ok) {
+        manualAiStatus.textContent = "Job extracted & saved!";
+        manualAiStatus.style.color = "#10b981";
+        setTimeout(() => {
+          resetManualAdd();
+          fetchApplications();
+        }, 800);
+      } else {
+        manualAiStatus.textContent = data.reason || "Extraction failed.";
+        manualAiStatus.style.color = "#ef4444";
+      }
+    } catch (err) {
+      manualAiStatus.textContent = "Error connecting to backend server.";
+      manualAiStatus.style.color = "#ef4444";
+    } finally {
+      manualAiExtractBtn.textContent = "Extract & Save Job";
+      manualAiExtractBtn.disabled = false;
     }
   });
 }

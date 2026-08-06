@@ -1,5 +1,5 @@
 /*
-  Theme: Blueprint / Drafting Instrument
+  Theme: Grid Matrix
   ---------------------------------------
   Design notes:
   - Subject is still a quiet evidence-based utility, but the reference point
@@ -321,8 +321,33 @@ body {
   color: var(--text-muted);
 }
 
-.search-container input:focus {
+.search-container input:focus-visible {
   outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px rgba(255, 177, 0, 0.2);
+}
+
+.source-filter {
+  width: 125px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+  border-radius: 3px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-family: "Inter", sans-serif;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.source-filter option {
+  background: var(--bg-card);
+  color: var(--text-main);
+  padding: 6px;
+}
+
+.source-filter:focus-visible {
   border-color: var(--border-focus);
   box-shadow: 0 0 0 2px rgba(255, 177, 0, 0.2);
 }

@@ -32,6 +32,64 @@ def get_conn():
         conn.close()
 
 
+def normalize_source(src: str | None) -> str:
+    if not src or not src.strip():
+        return "Other / Unknown"
+    
+    s = src.strip()
+    s_lower = s.lower()
+    
+    # Check for unknown variations
+    if s_lower in ("unknown", "none", "n/a", "null", "other", "other / unknown", "other/unknown", "unknown ats"):
+        return "Other / Unknown"
+    
+    # Check for manual variants
+    if "manual" in s_lower:
+        return "Manual Entry"
+    
+    # Check for email
+    if "email" in s_lower or "mail" in s_lower:
+        return "Email"
+
+    # Known ATS and Career Page Normalizations
+    if "career" in s_lower or "company site" in s_lower or "direct" in s_lower or "website" in s_lower:
+        return "Career Page"
+    if "linkedin" in s_lower:
+        return "LinkedIn"
+    if "indeed" in s_lower:
+        return "Indeed"
+    if "greenhouse" in s_lower:
+        return "Greenhouse"
+    if "lever" in s_lower:
+        return "Lever"
+    if "workday" in s_lower:
+        return "Workday"
+    if "ashby" in s_lower:
+        return "Ashby"
+    if "smartrecruiters" in s_lower:
+        return "SmartRecruiters"
+    if "unstop" in s_lower:
+        return "Unstop"
+    if "naukri" in s_lower:
+        return "Naukri"
+    if "wellfound" in s_lower or "angel" in s_lower:
+        return "Wellfound"
+    if "glassdoor" in s_lower:
+        return "Glassdoor"
+    if "quickhyre" in s_lower:
+        return "QuickHyre"
+    if "nxtwave" in s_lower or "nxthiring" in s_lower:
+        return "NxtWave"
+    if "internshala" in s_lower:
+        return "Internshala"
+    if "keka" in s_lower:
+        return "Keka"
+    if "successfactors" in s_lower:
+        return "SAP SuccessFactors"
+
+    return s
+
+
 def init_db():
     with get_conn() as conn:
         conn.execute("""
@@ -59,19 +117,28 @@ def init_db():
             conn.execute("ALTER TABLE applications ADD COLUMN qualification TEXT")
         except sqlite3.OperationalError:
             pass
+
+        # Cleanup existing database rows with inconsistent source names
+        rows = conn.execute("SELECT id, ats_source FROM applications").fetchall()
+        for row in rows:
+            norm = normalize_source(row["ats_source"])
+            if norm != row["ats_source"]:
+                conn.execute("UPDATE applications SET ats_source=? WHERE id=?", (norm, row["id"]))
+
         
 
 
 
 def insert_application(company, role, ats_source, url=None, jd=None, salary=None, experience=None, location=None, job_type=None, qualification=None, status="pending"):
     now = _now()
+    normalized_source = normalize_source(ats_source)
     with get_conn() as conn:
         cur = conn.execute(
             """INSERT INTO applications
                (company, role, url, ats_source, confidence_score, confidence_tier, status,
                 signals_json, jd, salary, experience, location, job_type, qualification, first_detected_at, last_updated_at)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (company, role, url, ats_source, 100.0, "confirmed", status, "[]", jd, salary, experience, location, job_type, qualification, now, now),
+            (company, role, url, normalized_source, 100.0, "confirmed", status, "[]", jd, salary, experience, location, job_type, qualification, now, now),
         )
         return cur.lastrowid
 
@@ -104,7 +171,7 @@ def update_application_status(app_id: int, status: str, company: str | None = No
             location = location if location is not None else existing["location"]
             job_type = job_type if job_type is not None else existing["job_type"]
             qualification = qualification if qualification is not None else existing["qualification"]
-            ats_source_val = ats_source if ats_source is not None else existing["ats_source"]
+            ats_source_val = normalize_source(ats_source) if ats_source is not None else existing["ats_source"]
             conn.execute(
                 "UPDATE applications SET status=?, company=?, role=?, url=?, jd=?, salary=?, experience=?, location=?, job_type=?, qualification=?, ats_source=?, last_updated_at=? WHERE id=?",
                 (status, company, role, url, jd, salary, experience, location, job_type, qualification, ats_source_val, _now(), app_id),

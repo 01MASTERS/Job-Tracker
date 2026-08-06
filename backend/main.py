@@ -32,6 +32,21 @@ app.add_middleware(
 )
 
 
+@app.get("/llm_info")
+def get_llm_info():
+    import llm_extractor
+    provider = llm_extractor.LLM_PROVIDER
+    if provider == "gemini":
+        model = llm_extractor.GEMINI_MODEL
+    elif provider == "ollama":
+        model = llm_extractor.OLLAMA_MODEL
+    elif provider == "openai_compatible":
+        model = llm_extractor.OPENAI_MODEL
+    else:
+        model = "None (Disabled)"
+    return {"provider": provider, "model": model}
+
+
 @app.on_event("startup")
 def _startup():
     db.init_db()
@@ -111,7 +126,7 @@ def receive_browser_signal(signal: BrowserSignal):
         job_type=job_type,
         qualification=qualification
     )
-    return {"application_id": app_id, "score": 100.0, "tier": "confirmed"}
+    return {"ok": True, "application_id": app_id, "score": 100.0, "tier": "confirmed"}
 
 
 
@@ -179,7 +194,7 @@ def create_manual_application(payload: ManualApplicationPayload):
     app_id = db.insert_application(
         company=payload.company,
         role=payload.role,
-        ats_source="manual",
+        ats_source=payload.ats_source or "manual",
         url=payload.url,
         location=payload.location,
         job_type=payload.job_type,

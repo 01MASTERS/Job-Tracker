@@ -11,24 +11,19 @@
 </head>
 
 <body>
-  <header class="topbar">
-    <div class="logo-container">
-      <div class="mark">JT</div>
-      <span class="backend-status" id="backendStatus"></span>
+  <header class="topbar" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px;">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <div class="logo-container">
+        <div class="mark">JT</div>
+        <span class="backend-status" id="backendStatus"></span>
+      </div>
+      <div class="heading">
+        <h1 style="margin: 0; font-size: 15px;">Job Tracker</h1>
+        <p id="subhead" style="margin: 0; font-size: 11px;">Live</p>
+      </div>
     </div>
-    <div class="heading">
-      <h1>Application queue</h1>
-      <p id="subhead">Connecting…</p>
-    </div>
-    <div style="display: flex; align-items: center; gap: 16px;">
-      <label class="toggle-container" title="Toggle Blueprint / Modern Theme" style="margin: 0;">
-        <span style="font-size: 10px; font-weight: 600; text-transform: uppercase;">Theme</span>
-        <div class="switch">
-          <input type="checkbox" id="theme-toggle" checked>
-          <span class="slider"></span>
-        </div>
-      </label>
-      <button id="manual-trigger-btn" class="add-job-btn">Scrape</button>
+    <div style="display: flex; align-items: center; gap: 16px; margin-left: auto;">
+      <button id="show-manual-add-btn" class="add-job-btn">Job++</button>
     </div>
   </header>
 
@@ -41,7 +36,7 @@
   <div class="controls-bar">
     <div class="search-container" style="display: flex; gap: 8px;">
       <input type="text" id="search-input" placeholder="Search role or company..." style="flex: 1;" />
-      <select id="source-filter" class="source-filter" style="width: 130px; background: var(--bg-input, #fff); border: 1px solid var(--border-subtle, #ccc); color: var(--text-main, #000); border-radius: 3px; font-family: inherit; font-size: 12px; padding: 4px 8px; outline: none;">
+      <select id="source-filter" class="source-filter">
         <option value="">All Sources</option>
       </select>
     </div>
@@ -52,21 +47,40 @@
     <span id="count" style="font-weight: 600; color: var(--text-main);">0 items</span>
   </div>
 
-  <div id="manual-add-section" style="display: none; padding: 0 16px 12px 16px;">
-    <button id="show-manual-add-btn" class="add-job-btn" style="width: 100%; margin-bottom: 8px;">Job++</button>
-    <div id="manual-add-form" class="manual-add-form" style="display: none; max-height: 400px; overflow-y: auto;">
-      <input type="text" id="manual-company" placeholder="Company Name (Required)" required />
-      <input type="text" id="manual-role" placeholder="Role / Title (Required)" required />
-      <input type="url" id="manual-url" placeholder="URL (Optional)" />
-      <input type="text" id="manual-location" placeholder="Location (Optional)" />
-      <input type="text" id="manual-job_type" placeholder="Job Type (Optional)" />
-      <input type="text" id="manual-salary" placeholder="Salary (Optional)" />
-      <input type="text" id="manual-experience" placeholder="Experience (Optional)" />
-      <input type="text" id="manual-qualification" placeholder="Qualification (Optional)" />
-      <textarea id="manual-jd" placeholder="Job Description (Optional)" rows="3"></textarea>
-      <div style="display: flex; gap: 8px; margin-top: 8px;">
-        <button id="manual-save-btn" class="confirm" style="flex: 1;">Save</button>
-        <button id="manual-cancel-btn" style="flex: 1;">Cancel</button>
+  <div id="manual-add-section" style="padding: 0 16px 12px 16px;">
+    <button id="manual-trigger-btn" class="add-job-btn" style="width: 100%; margin-bottom: 8px;">Scrape</button>
+    <div id="manual-add-form" class="manual-add-form" style="display: none; flex-direction: column; gap: 8px;">
+      <div style="display: flex; gap: 4px; border-bottom: 1px solid var(--border-subtle, #eee); padding-bottom: 6px; margin-bottom: 4px;">
+        <button type="button" id="jobplus-tab-form" class="tab-btn active" style="flex: 1; padding: 4px 8px; font-size: 11px;">Single Entry Form</button>
+        <button type="button" id="jobplus-tab-ai" class="tab-btn" style="flex: 1; padding: 4px 8px; font-size: 11px;">AI Text Extract</button>
+      </div>
+
+      <!-- Single Entry Form Mode -->
+      <div id="jobplus-form-mode" style="display: flex; flex-direction: column; gap: 6px;">
+        <input type="text" id="manual-company" placeholder="Company Name (Required)" required />
+        <input type="text" id="manual-role" placeholder="Role / Title (Required)" required />
+        <input type="text" id="manual-via" placeholder="Via (e.g. LinkedIn, Indeed) (Optional)" />
+        <input type="url" id="manual-url" placeholder="URL (Optional)" />
+        <input type="text" id="manual-location" placeholder="Location (Optional)" />
+        <input type="text" id="manual-job_type" placeholder="Job Type (Optional)" />
+        <input type="text" id="manual-salary" placeholder="Salary (Optional)" />
+        <input type="text" id="manual-experience" placeholder="Experience (Optional)" />
+        <input type="text" id="manual-qualification" placeholder="Qualification (Optional)" />
+        <textarea id="manual-jd" placeholder="Job Description (Optional)" rows="3"></textarea>
+        <div style="display: flex; gap: 8px; margin-top: 4px;">
+          <button id="manual-save-btn" class="confirm" style="flex: 1;">Save</button>
+          <button id="manual-cancel-btn" style="flex: 1;">Cancel</button>
+        </div>
+      </div>
+
+      <!-- AI Text Extract Mode -->
+      <div id="jobplus-ai-mode" style="display: none; flex-direction: column; gap: 6px;">
+        <textarea id="manual-ai-text" placeholder="Paste plain text here (e.g. job posting, email confirmation, or notes)..." rows="6" style="width: 100%; box-sizing: border-box; font-family: inherit; font-size: 12px; padding: 6px; border: 1px solid var(--border-subtle, #ccc); border-radius: 4px; resize: vertical;"></textarea>
+        <div id="manual-ai-status" style="font-size: 11px; color: var(--text-subtle, #666); min-height: 16px;"></div>
+        <div style="display: flex; gap: 8px; margin-top: 4px;">
+          <button id="manual-ai-extract-btn" class="confirm" style="flex: 1;">Extract & Save Job</button>
+          <button id="manual-ai-cancel-btn" style="flex: 1;">Cancel</button>
+        </div>
       </div>
     </div>
   </div>
@@ -86,6 +100,18 @@
     <p class="empty-body">Detected applications will land here for a quick confirm, edit, or ignore.</p>
   </div>
 
+
+  <!-- Custom Delete Confirmation Dialog -->
+  <div id="custom-confirm-modal" style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(4px); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
+    <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 18px; width: 100%; max-width: 320px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); font-family: inherit;">
+      <h3 style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: var(--text-main); font-family: inherit;">Delete Application</h3>
+      <p id="custom-confirm-msg" style="margin: 0 0 16px 0; font-size: 12px; color: var(--text-soft); line-height: 1.5; font-family: inherit;"></p>
+      <div style="display: flex; gap: 10px; justify-content: flex-end;">
+        <button id="custom-confirm-cancel" style="padding: 7px 14px; font-size: 11px; font-weight: 600; text-transform: uppercase; border-radius: 3px; border: 1px solid var(--border-subtle); background: transparent; color: var(--text-main); cursor: pointer; font-family: inherit; transition: background 0.15s ease;">Cancel</button>
+        <button id="custom-confirm-ok" style="padding: 7px 14px; font-size: 11px; font-weight: 600; text-transform: uppercase; border-radius: 3px; border: 1px solid var(--danger); background: var(--danger); color: #ffffff; cursor: pointer; font-family: inherit; transition: opacity 0.15s ease;">Delete</button>
+      </div>
+    </div>
+  </div>
 
   <script src="popup.js"></script>
 </body>

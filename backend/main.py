@@ -57,7 +57,7 @@ def _startup():
 @app.post("/extract_page")
 def extract_page(request: ExtractPageRequest):
     import llm_extractor
-    company, role, source, jd, salary, experience, location, job_type, qualification = llm_extractor.extract(request.page_text)
+    company, role, source, jd, salary, experience, location, job_type, qualification, url = llm_extractor.extract(request.page_text)
     return {
         "company": company,
         "role": role,
@@ -67,7 +67,8 @@ def extract_page(request: ExtractPageRequest):
         "experience": experience,
         "location": location,
         "job_type": job_type,
-        "qualification": qualification
+        "qualification": qualification,
+        "url": url
     }
 
 
@@ -83,6 +84,8 @@ def receive_browser_signal(signal: BrowserSignal):
     job_type = None
     qualification = None
 
+    final_url = signal.url
+
     if signal.extracted_data:
         ext = signal.extracted_data
         if ext.get("company"): company = ext.get("company")
@@ -96,7 +99,7 @@ def receive_browser_signal(signal: BrowserSignal):
         if ext.get("qualification"): qualification = ext.get("qualification")
     elif signal.page_text:
         import llm_extractor
-        llm_company, llm_role, llm_source, llm_jd, llm_salary, llm_experience, llm_location, llm_job_type, llm_qualification = llm_extractor.extract(signal.page_text)
+        llm_company, llm_role, llm_source, llm_jd, llm_salary, llm_experience, llm_location, llm_job_type, llm_qualification, llm_url = llm_extractor.extract(signal.page_text)
         if llm_company: company = llm_company
         if llm_role: role = llm_role
         if llm_jd: jd = llm_jd
@@ -106,6 +109,7 @@ def receive_browser_signal(signal: BrowserSignal):
         if llm_location: location = llm_location
         if llm_job_type: job_type = llm_job_type
         if llm_qualification: qualification = llm_qualification
+        if llm_url and not final_url: final_url = llm_url
 
     company = company or "Unknown Company"
     role = role or "Unknown Role"
@@ -118,7 +122,7 @@ def receive_browser_signal(signal: BrowserSignal):
         company=company,
         role=role,
         ats_source=ats_name,
-        url=signal.url,
+        url=final_url,
         jd=jd,
         salary=salary,
         experience=experience,

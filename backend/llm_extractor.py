@@ -76,6 +76,7 @@ Examples:
 - Paradox
 - Zoho Recruit
 - Keka
+- Google Forms
 - Email
 - Whatsapp
 - Other / Unknown
